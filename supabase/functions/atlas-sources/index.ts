@@ -15,10 +15,26 @@ const CORS = {
 };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-async function rpc(name, args) {
+const ANON = Deno.env.get('SUPABASE_ANON_KEY');
+
+/** A secret as typed, or an app's setup code ("trackr-sync:" + base64 of { u, k, s }): → { secret, key }. */
+function readCode(v) {
+  const raw = String(v || '').replace(/\s+/g, '');
+  const m = /^[a-z]+-sync:(.+)$/i.exec(raw);
+  if (m) {
+    try {
+      const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))));
+      if (o && (o.s || o.secret)) return { secret: String(o.s || o.secret), key: o.k || o.key || ANON };
+    } catch { /* not a setup code */ }
+  }
+  return { secret: raw, key: ANON };
+}
+
+// The other apps' read functions are called like the apps call them: with the public key.
+async function rpc(name, args, key = SERVICE) {
   const res = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
     method: 'POST',
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(args),
   });
   const text = await res.text();
@@ -31,22 +47,24 @@ async function rpc(name, args) {
 
 const ADAPTERS = {
   async trackr(ctx) {
-    const secret = Deno.env.get('TRACKR_SECRET');
-    if (!secret) return { status: 'not-configured', error: 'Set TRACKR_SECRET in Supabase → Edge Functions → Secrets.' };
-    const raw = await rpc('get_trackr_data', { secret });
+    const code = Deno.env.get('TRACKR_SECRET');
+    if (!code) return { status: 'not-configured', error: 'Set TRACKR_SECRET in Supabase → Edge Functions → Secrets.' };
+    const { secret, key } = readCode(code);
+    const raw = await rpc('get_trackr_data', { secret }, key);
     if (!raw) return { status: 'error', error: 'Trackr has nothing in the cloud for this code. Check TRACKR_SECRET.' };
     return { status: 'ok', payload: trackrSummary(raw, ctx.today) };
   },
   async racine(ctx) {
-    const secret = Deno.env.get('RACINE_SECRET');
-    if (!secret) return { status: 'not-configured', error: 'Set RACINE_SECRET in Supabase → Edge Functions → Secrets.' };
-    const raw = await rpc('get_racine_data', { secret });
+    const code = Deno.env.get('RACINE_SECRET');
+    if (!code) return { status: 'not-configured', error: 'Set RACINE_SECRET in Supabase → Edge Functions → Secrets.' };
+    const { secret, key } = readCode(code);
+    const raw = await rpc('get_racine_data', { secret }, key);
     if (!raw) return { status: 'error', error: 'Racine has nothing in the cloud for this code. Check RACINE_SECRET.' };
     const payload = racineSummary(raw, ctx.today, ctx.followUpDays);
     const ids = payload.followUps.slice(0, 6).map((p) => p.id);
     if (ids.length) {
       try {
-        const photos = await rpc('get_racine_photos', { secret, contact_ids: ids });
+        const photos = await rpc('get_racine_photos', { secret, contact_ids: ids }, key);
         for (const p of payload.followUps) {
           const ph = photos && photos[p.id];
           const src = ph && (ph.photo || ph.data || ph);
