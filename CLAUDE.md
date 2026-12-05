@@ -1,56 +1,49 @@
 # Atlas — notes for Claude
 
-Atlas is my personal life dashboard: one minimal, clickable, bento-grid web app with money, reminders, goals, projects, places to visit and when I could go, plus live summaries from my other apps (Trackr, Racine, Hybrid). One user (me), EUR, weeks start Monday, dates dd/mm/yyyy, 24 h. Interface in **English**. Live at `https://8cb9mp99dy-pixel.github.io/Atlas/` (GitHub Pages serves `main`, root folder). The full brief is `docs/brief.md`.
+Atlas is my personal life dashboard as **one page: a pinboard** (post-its, paper cards, a receipt, a polaroid) with money, reminders, the week, goals, projects, places to visit and when I could go, plus summaries from my other apps (Trackr, Racine, Hybrid). Mainly used on a **Mac** (works on iPhone/iPad: pins stack in one column). One user (me), EUR, weeks start Monday, dates dd/mm/yyyy, 24 h. Interface in **English**. Live at `https://8cb9mp99dy-pixel.github.io/Atlas/` (GitHub Pages serves `main`, root folder). The original brief is `docs/brief.md` (the pinboard replaced its bento grid and pages, 5 Dec 2026).
 
 ## Non-negotiable rules
 
-1. **Stack: plain HTML/CSS/JavaScript, no framework, no build step.** Native ES modules + an import map in `index.html`. Third-party libraries from jsDelivr with **pinned versions** (the import map is the one place they are listed). Small modules: `js/modules/*.js`, `js/sources/*.js`, `css/*.css`. No 3000-line file.
-2. **Secrets never reach the browser.** The browser only holds a publishable (anon) key. Trackr/Racine secrets live only as Edge Function secrets, set by me in the Supabase dashboard. Never read, print or commit a secret: run `bash tools/dev/secret-check.sh` before every commit.
-3. **RLS on every Atlas table**, one ownership policy per operation.
-4. **Soft delete only** (`deleted_at`), with an Undo toast; Settings → Trash restores or purges.
-5. **Optimistic UI**: the screen changes at once, the write goes to a local cache + outbox, then syncs. Conflicts: last write wins on `updated_at`.
-6. **Everything is clickable and editable.** Every card opens a detail view, every value I see can be edited in place, no dead ends, no "coming soon" in a finished phase.
-7. **No new dependency without asking.** Pre-approved: `@supabase/supabase-js` 2, `gridstack`, `fullcalendar` 7 (stable), `leaflet` (+ OSM / CARTO tiles with attribution, Nominatim ≤ 1 request/s, cached), `chart.js`, `browser-image-compression`, `idb-keyval`, Lucide icons (SVG sprite `assets/icons.svg`, built by `tools/dev/build-icons.js`).
-8. **Accessibility**: keyboard reachable, visible focus, AA contrast, touch targets ≥ 44 px, inputs ≥ 16 px (no iOS zoom), `prefers-reduced-motion` respected (every animation has a still version).
-9. **Tests**: `tests/index.html` runs unit tests in the browser for pure logic (date maths, free-slot finder, money aggregation, .ics, sync merge). `node tools/dev/test.js` runs them headless plus every page at computer and phone size, light and dark, and fails on any console error. They must pass before a phase ends.
-10. **Never modify Trackr, Racine or Hybrid** — not their code, not their tables, not their RPCs. Atlas only reads them, server-side. If an RPC is missing something, tell me and propose the change.
-11. **Hide amounts**: an eye button hides every amount (pages, charts, tooltips, exports). Format money through one function that applies it.
-12. **Work in phases** (`docs/brief.md` §7). One branch per phase (`phase-N`), one commit at the end of it. After each phase: stop, tell me exactly what to test, wait for my OK in the chat, then merge into `main` yourself and check the live site serves it. Never force-push.
+1. **Plain HTML/CSS/JavaScript, no framework, no build step.** Native ES modules. Libraries from jsDelivr with **pinned versions**, loaded only when needed (`js/modules/config.js` → `LIBS`): Leaflet 1.9.4, FullCalendar 7.1.5 (+ temporal-polyfill 1.0.9). `package.json` is dev-only (tests).
+2. **Secrets never reach the browser.** The browser holds the publishable key and its own Atlas secret. Trackr/Racine secrets live only as Edge Function secrets (`TRACKR_SECRET`, `RACINE_SECRET`), set by me in the Supabase dashboard. Never read, print or commit a secret: run `bash tools/dev/secret-check.sh` before every commit.
+3. **No login** (my choice). The first device makes a 32-byte secret (localStorage `atlas-secret`); another device joins with the pairing link `#pair=…` (Settings → Devices). The cloud row id is `sha256(secret)`. Atlas tables: RLS on, no policies, no grants to anon; everything goes through `security definer` functions that take the secret (`supabase/migrations/001_atlas.sql`).
+4. **Soft delete only** (`deletedAt`) with an Undo toast; Settings → Data & Trash restores or deletes for good (a tombstone in `doc.purged`).
+5. **Optimistic**: every change is saved on the device at once (`store.js`) and sent a moment later (`sync.js`). Merge: per record, newest `updatedAt` wins; `settings` and `layout` win as a whole.
+6. **Everything is clickable and editable** in place (`data-edit="coll:id:key"`), no dead ends.
+7. **No new dependency without asking.**
+8. **Accessibility**: keyboard reachable (pins move with arrows on their grip, Shift + arrows resize), visible focus, AA contrast, inputs ≥ 16 px, `prefers-reduced-motion` (every animation has a still version).
+9. **Tests must pass**: `npm test` = `node tools/dev/test.js` (browser unit tests, then the board and every panel at Mac and iPhone size, light and dark, no console error; everything offline: CDN from `node_modules`, Supabase answered with `tests/fixtures/sources.json`) + `node --test tests/sql/*.test.js` (SQL in PGlite, the functions' summaries, the ics copy).
+10. **Never modify Trackr, Racine or Hybrid** — not their code, tables or RPCs. Atlas only reads them, server-side (`get_trackr_data`, `get_racine_data`, `get_racine_photos`). The Supabase connector is for `atlas_*` objects only.
+11. **Hide amounts**: the eye hides every amount. Format money with `fmtMoney()` (`money.js`).
+12. **Repo is public**: no real data (fixtures are invented), no secrets, no personal details (job, school, project names).
+13. Push to `main` once tests and the secret check pass. Never force-push. Bump `VERSION` (`js/modules/version.js`) and `CACHE` in `sw.js` together when app files change.
 
 ## Decisions (my answers, 5 Dec 2026)
 
-- Repo **public** (free GitHub Pages). Nothing private in it: no real data, no secrets, no personal details (job, school, project IDs).
-- Supabase: **Atlas's tables live in the existing Trackr project** (`atlas_*` tables, eu-north-1), not a new project. Never touch the `trackr_*` / `racine_*` tables. Project URL and key are one config change (`js/modules/config.js`).
-- Claude creates tables and functions through the Supabase connector — **for `atlas_*` objects only**.
-- Login: **no magic link** (how to sign in is still open, see below).
-- Function secrets: I set them myself in the dashboard (Edge Functions → Secrets).
-- Hybrid lives only on my Mac for now; I'll put it on GitHub. Until its data is reachable, its tile says "not connected" with a link.
-- Racine follow-ups: each contact's own rhythm (`frequency_days`), 6 weeks when it has none. Show contact photos.
-- Spent this month = Trackr Budget's **Out** for the month. Net worth = Trackr's **financial** net worth (without things owned; the loan is always out). Pockets: every open pocket.
-- Earned: **received from Trackr**; Atlas only keeps **expected** income (invoices not paid yet, payslips to come).
-- Look: decided on the Phase 3 mocks (bento from the brief, or Trackr's ink). Theme follows the system by default. System font (`-apple-system`). Logo: my light bulb (white line on brick red `#BD3F28`), in `assets/icons/` and beside "Atlas" in the side bar. Don't change it.
-- Home tiles: all of the brief's except **Savings pockets**.
-- Blocked periods: prefill my university exam weeks for 2026-27 (programme given in the chat, kept out of this public repo).
-- No push notifications in v1. Reviews and OKs in the chat.
+- Atlas tables live in the Trackr Supabase project (`atlas_data`, `atlas_images`).
+- Hybrid lives on my Mac: its pin says "not connected" until it syncs to the cloud (then: one adapter in `atlas-sources`).
+- Racine follow-ups: each contact's rhythm (`frequency_days`, else circle/energy defaults), 6 weeks otherwise; dormant imports out; photos shown.
+- Spent = Trackr Budget **Out** for the month; Earned = Trackr **income**; Atlas keeps only **expected** income. Net worth = Trackr **financial** net worth (history `netWorth` minus `b:` things owned; the loan is never in it). Goals can follow any open Trackr pocket.
+- Theme follows the system; system font (+ Mac's Marker Felt / Chalkboard for handwriting). Logo: the white light bulb on brick red `#BD3F28` (`assets/icons/`), don't change it. The accent is the logo's red.
+- Exam and resit weeks 2026-27 are seeded as blocked periods (`seed.js`, fixed ids; labels without the school's name).
+- No push notifications. Reviews and OKs in the chat.
 
 ## Layout
 
-- `index.html` — theme set before the first frame, import map, CSS, `js/main.js`.
-- `js/main.js` — boot: theme, events, router.
-- `js/modules/router.js` — hash routes `#/`, `#/money`, … (`parseHash`, `buildHash`, pure).
-- `js/modules/theme.js` — `system | light | dark` (`resolveTheme` pure), `data-theme` on `<html>`.
-- `js/modules/dom.js` — `html` tagged template (escapes every value; `raw()` only for trusted static markup), `icon(name)`.
-- `js/modules/shell.js` — side bar (computer), icon bar (iPad portrait), tab bar Home · Calendar · + · Places · More (phone), sheets.
-- `js/modules/pages.js` — each page's render function.
-- `css/tokens.css` (all colours, sizes, durations), `css/base.css`, `css/shell.css`.
-- `supabase/migrations/` — SQL, numbered. `supabase/functions/` — Edge Functions.
-- `tools/dev/serve.js` — `node tools/dev/serve.js` → http://127.0.0.1:8092/Atlas/ (served under `/Atlas/` like Pages: every path stays relative).
-- `answers/` — my filled-in question PDFs.
+- `index.html` — theme before the first frame, `#topbar`, `#board`, `#panel-root`, `#palette-root`, `#modal-root`, `#toasts`.
+- `js/main.js` — everything wired: redraw (`render`: top bar, pins diffed one by one, panel; keeps the field you type in, its cursor and scroll; waits for a click in progress), routes, actions (`data-act` → `ui.js` `actions`), forms (`data-form`), drag to reorder (`data-sortable`) and kanban, keyboard (⌘K or /, n, Shift N, g + h/m/r/o/p/l/c/s, Esc), sources refresh, service worker.
+- `js/modules/board.js` — 24-column grid, 20 px rows, `DEFAULT_LAYOUT`, `pinFrame`, drag/resize/keyboard. Positions in `doc.layout.pins`, hidden pins in `doc.layout.hidden`.
+- `js/pins/pins.js` — every pin (`today`, `money`, `networth`, `reminders`, `week`, `tofinish`, `goals`, `trips`, `map`, `people`, `training`) and notes (`notePin`).
+- `js/views/*.js` — panels that slide over the board: money, reminders, goals/goal, projects/project (kanban), places/place ("When could I go?"), calendar (FullCalendar), settings, palette (⌘K).
+- `js/modules/` — `store` (document), `sync`, `merge`, `sources` (asks `atlas-sources`), `images` (WebP in `atlas_images`), `map` (Leaflet, Nominatim ≤ 1/s), `select` (pure queries), `dates` (incl. `parseCapture` FR/EN), `money`, `freewindows`, `ics`, `seed`, `ui`, `dom`, `router`, `theme`.
+- `supabase/migrations/001_atlas.sql` — applied as `atlas_001`. `supabase/functions/atlas-sources` (summaries in `summaries.js`, pure), `supabase/functions/atlas-ics` (feed; its `ics.js` is a copy: `node tools/dev/copy-shared.js`). Both deployed with JWT check off; the secret/token is the key.
+- `sw.js` — offline (network first), "new version" toast.
 
 ## How to test
 
 ```
-node tools/dev/test.js           # unit tests + every page, computer and phone, light and dark
-node tools/dev/test.js --shots   # also screenshots in tools/dev/shots/
-open http://127.0.0.1:8092/Atlas/tests/   # the same unit tests in a browser
+npm ci
+node tools/dev/serve.js          # http://127.0.0.1:8092/Atlas/ (served under /Atlas/ like Pages)
+npm test
+node tools/dev/test.js --shots   # screenshots in tools/dev/shots/
 ```

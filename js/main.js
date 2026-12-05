@@ -470,12 +470,17 @@ wireBoard(board, (id) => layout[id]);
 store.subscribe(scheduleRender);
 onSources(scheduleRender);
 onImages(scheduleRender);
-onState(syncDot);
+let firstSync = true;
+onState((st) => {
+  syncDot();
+  // The cloud row is made at the first sync; the other apps' numbers can only be asked after it.
+  if (firstSync && st.status === 'synced') { firstSync = false; if (source('trackr').status !== 'ok') refreshSources(); }
+});
 window.addEventListener('hashchange', onRoute);
 render();
 startSync();
 if (paired) toast('This device is now connected to your Atlas. Bringing your things over…');
-refreshSources();
+if (syncState.lastSyncAt || localStorage.getItem('atlas-cloud-seen')) refreshSources();
 let srcTimer = null;
 function scheduleSources() {
   clearTimeout(srcTimer);

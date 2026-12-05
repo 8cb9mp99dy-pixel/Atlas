@@ -1,0 +1,52 @@
+// The Edge Functions' shared code: the ics copy is equal, and the summaries work on invented data.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
+
+test('atlas-ics carries the same ics.js as the app', () => {
+  assert.strictEqual(fs.readFileSync(path.join(ROOT, 'supabase/functions/atlas-ics/ics.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'js/modules/ics.js'), 'utf8'));
+});
+
+test('Trackr summary: month in/out, day rate, categories, financial net worth, open pockets', async () => {
+  const { trackrSummary } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  const data = {
+    categories: { expense: [{ id: 'c1', name: 'Groceries', subcategories: [{ id: 'c1a', name: 'Bakery' }] }] },
+    budgetTransactions: [
+      { type: 'income', date: '2026-12-01', amount: 2000, currency: 'EUR' },
+      { type: 'expense', date: '2026-12-02', amount: 50, currency: 'EUR', categoryId: 'c1a' },
+      { type: 'expense', date: '2026-12-03', amount: 100, currency: 'CHF', fxDay: { ccy: 'CHF', date: '2026-12-03', rate: 0.5 } },
+      { type: 'expense', date: '2026-12-20', amount: 700, currency: 'EUR', nature: 'Fixed' },
+      { type: 'transfer', date: '2026-12-02', amount: 999 },
+      { type: 'expense', date: '2026-11-10', amount: 30 },
+    ],
+    history: [{ date: '2026-06-01', netWorth: 1000, pos: {} }, { date: '2026-12-04', netWorth: 5000, pos: { 'b:x': 800, 'a:1': 10 } }],
+    accounts: [{ id: 'a', name: 'Bank', currency: 'EUR', pockets: [{ id: 'p1', name: 'Trip', amountSaved: 300, targetAmount: 1000 }, { id: 'p2', name: 'Old', amountSaved: 5, finishedAt: '2026-01-01' }] }],
+  };
+  const s = trackrSummary({ data, updated_at: 'x' }, '2026-12-05');
+  assert.strictEqual(s.month.in, 2000);
+  assert.strictEqual(s.month.out, 250);
+  assert.deepStrictEqual(s.month.byCategory[0], { name: 'Other', amount: 200 });
+  assert.strictEqual(s.months.length, 12);
+  assert.strictEqual(s.months[10].out, 30);
+  assert.strictEqual(s.netWorth, 4200);
+  assert.deepStrictEqual(s.pockets.map((p) => p.name), ['Trip']);
+});
+
+test('Racine summary: rhythm, dormant imports out, birthdays', async () => {
+  const { racineSummary } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  const data = { tables: {
+    contact: [
+      { id: '1', name: 'Ann', circle: 'friends', energy: 'friendly', created_at: '2026-01-01' },
+      { id: '2', name: 'Ben', frequency_days: 90 },
+      { id: '3', name: 'Cid', imported_from: 'linkedin', created_at: '2025-01-01' },
+      { id: '4', name: 'Dee', birthday: '1990-12-09', circle: 'family', created_at: '2026-12-01' },
+    ],
+    interaction: [{ contact_id: '1', date: '2026-10-01' }, { contact_id: '2', date: '2026-11-20' }, { contact_id: '2', date: '2026-12-30', planned: true }],
+  } };
+  const s = racineSummary({ data }, '2026-12-05');
+  assert.deepStrictEqual(s.followUps.map((p) => p.name), ['Ann']);
+  assert.strictEqual(s.followUps[0].every, 45);
+  assert.deepStrictEqual(s.birthdays, [{ id: '4', name: 'Dee', date: '2026-12-09', inDays: 4 }]);
+});

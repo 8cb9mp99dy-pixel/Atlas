@@ -1,14 +1,39 @@
 # Atlas
 
-My life at a glance: money, reminders, goals, projects, places to visit, and summaries from Trackr, Racine and Hybrid. A plain HTML/CSS/JavaScript app (no build step) on GitHub Pages.
+My life on one board: a Mac-first pinboard of post-its and cards — today, this month's money, reminders, the week, goals, projects, places to visit (and when I could go), people to follow up, training — with summaries from my other apps (Trackr, Racine, Hybrid). Plain HTML/CSS/JavaScript, no build step, on GitHub Pages.
 
 Live: https://8cb9mp99dy-pixel.github.io/Atlas/
 
-## Run it locally
+## Using it
+
+- **Quick add** (top bar): pick reminder, event, note, goal, project, place or expected income, type, Enter. Dates in French or English ("demain 18h", "friday 20:00", "le 12/01").
+- **⌘K** or **/**: find anything, run any command. **Shift N**: a new note. **g** then **c**: calendar (h, m, r, o, p, l, s for the others). **Esc** closes.
+- **Pins**: drag by the top, resize from the bottom-right corner; Settings → Pins hides or resets them.
+- **Another device**: Settings → Devices → copy the link, open it on the other device. No account, no password.
+- **Apple Calendar**: Settings → Calendar feed → make the link → subscribe.
+
+## Connecting Trackr and Racine (once)
+
+Supabase → the project → Edge Functions → Secrets, add:
+
+- `TRACKR_SECRET` — Trackr's sync code (Trackr → Settings → Supabase Sync)
+- `RACINE_SECRET` — Racine's sync code
+
+Then Atlas → Settings → Connections → Test connections. Atlas only reads them, on the server.
+
+## Development
 
 ```
-node tools/dev/serve.js          # http://127.0.0.1:8092/Atlas/
-node tools/dev/test.js           # tests (needs Playwright with Chromium)
+npm ci
+node tools/dev/serve.js     # http://127.0.0.1:8092/Atlas/
+npm test                    # browser + SQL + function tests, all offline
 ```
 
-Setup, secrets and how to add a source adapter come with the later phases.
+Adding a source: one adapter in `supabase/functions/atlas-sources/index.ts` (`ADAPTERS`), its pure summary in `summaries.js` with a test, one entry in `js/modules/sources.js` and a pin in `js/pins/pins.js`.
+
+## Ideas for later
+
+- Hybrid adapter once its data is in the cloud.
+- Live updates with Supabase Realtime instead of the 5-second check.
+- Drop a photo straight onto the board to pin it as a polaroid.
+- A "week review" card on Sundays.

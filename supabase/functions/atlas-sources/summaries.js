@@ -1,0 +1,144 @@
+// Pure: turns the full Trackr and Racine documents into the small summaries the board shows.
+// Runs in the atlas-sources Edge Function (Deno) and in Node tests. Nothing here writes anywhere.
+
+const ymdOf = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+
+/** Today in a time zone, as YYYY-MM-DD. */
+export function todayIn(tz, now = new Date()) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  } catch { return ymdOf(now); }
+}
+
+/* ---------------- Trackr ---------------- */
+
+/** A transaction in euros: the rate of its own day when Trackr has it, else today's rate. */
+export function txEUR(t, rates = {}) {
+  const amt = Math.abs(Number(t.amount) || 0);
+  const ccy = (t.currency || 'EUR').toUpperCase();
+  if (ccy === 'EUR') return amt;
+  if (t.fxDay && t.fxDay.ccy === ccy && t.fxDay.date === t.date && Number(t.fxDay.rate) > 0) return amt / Number(t.fxDay.rate);
+  const r = Number(rates[ccy]);
+  return r > 0 ? amt / r : amt;
+}
+
+function categoryNames(cats) {
+  const names = {};
+  for (const kind of Object.keys(cats || {})) {
+    for (const c of cats[kind] || []) {
+      names[c.id] = c.name;
+      for (const s of c.subcategories || c.subs || []) names[s.id] = `${c.name}`;
+    }
+  }
+  return names;
+}
+
+/** Trackr data → { month, months, netWorth, netWorthTrend, pockets }. */
+export function trackrSummary(raw, todayYmd) {
+  const data = raw && raw.data && !raw.budgetTransactions ? raw.data : raw;
+  if (!data || typeof data !== 'object') throw new Error('Trackr sent nothing.');
+  const rates = data.fxRates || data.rates || {};
+  const ym = todayYmd.slice(0, 7);
+  const names = categoryNames(data.categories);
+  const byMonth = new Map();
+  const cat = new Map();
+  for (const t of data.budgetTransactions || []) {
+    if (!t || t.deleted || !t.date || (t.type !== 'income' && t.type !== 'expense')) continue;
+    if (t.nature === 'Fixed' && t.date > todayYmd) continue; // planned bills not yet paid
+    if (t.date > todayYmd) continue;
+    const m = t.date.slice(0, 7);
+    const row = byMonth.get(m) || { ym: m, in: 0, out: 0 };
+    const v = txEUR(t, rates);
+    if (t.type === 'income') row.in += v; else row.out += v;
+    byMonth.set(m, row);
+    if (m === ym && t.type === 'expense') {
+      const n = names[t.categoryId] || 'Other';
+      cat.set(n, (cat.get(n) || 0) + v);
+    }
+  }
+  const months = [];
+  const [y, mo] = ym.split('-').map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, mo - 1 - i, 1));
+    const k = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const r = byMonth.get(k) || { ym: k, in: 0, out: 0 };
+    months.push({ ym: k, in: round(r.in), out: round(r.out) });
+  }
+  const month = { ...months[months.length - 1], byCategory: [...cat].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount) };
+
+  // Financial net worth: Trackr's daily history, minus things you own (pos keys "b:…").
+  // The invested loan is never in Trackr's net worth, so nothing to take out for it.
+  const fin = (h) => (Number(h.netWorth) || 0) - Object.entries(h.pos || {}).filter(([k]) => k.startsWith('b:')).reduce((s, [, v]) => s + (Number(v) || 0), 0);
+  const hist = (data.history || []).filter((h) => h && h.date && h.netWorth != null).sort((a, b) => a.date.localeCompare(b.date));
+  const from = ymdOf(new Date(Date.UTC(y - 1, mo - 1, Number(todayYmd.slice(8)))));
+  const recent = hist.filter((h) => h.date >= from);
+  const step = Math.max(1, Math.ceil(recent.length / 60));
+  const netWorthTrend = recent.filter((_, i) => i % step === 0 || i === recent.length - 1).map((h) => ({ date: h.date, value: round(fin(h)) }));
+  const netWorth = hist.length ? round(fin(hist[hist.length - 1])) : null;
+
+  // Every open pocket (not finished, not closed), in euros.
+  const pockets = [];
+  for (const a of data.accounts || []) {
+    if (!a || a.deleted || a.archived) continue;
+    for (const p of a.pockets || []) {
+      if (!p || p.deleted || p.finishedAt || p.closed) continue;
+      const toE = (v) => txEUR({ amount: v, currency: a.currency || 'EUR' }, rates);
+      pockets.push({ id: `${a.id}:${p.id}`, name: p.name || 'Pocket', account: a.name || '', saved: round(toE(p.amountSaved || 0)), target: p.targetAmount ? round(toE(p.targetAmount)) : null });
+    }
+  }
+  return { month, months, netWorth, netWorthTrend, pockets };
+}
+const round = (v) => Math.round(v * 100) / 100;
+
+/* ---------------- Racine ---------------- */
+const CIRCLE = { family: 30, love: 7, friends: 45, work: 90, acquaintances: 180 };
+const ENERGY = { close: 21, nurture: 30, friendly: 60, professional: 90, casual: 180 };
+
+export function effectiveFrequencyDays(c, fallback = 42) {
+  if (Number(c.frequency_days) > 0) return Number(c.frequency_days);
+  const a = CIRCLE[c.circle]; const b = ENERGY[c.energy];
+  if (a && b) return Math.min(a, b);
+  return a || b || fallback;
+}
+const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+
+/** Racine data → { followUps: [{ id, name, daysSince, every, overdueBy }], birthdays: [...] }. */
+export function racineSummary(raw, todayYmd, followUpDays = 42) {
+  const data = raw && raw.data ? raw.data : raw;
+  const tables = (data && data.tables) || {};
+  const contacts = (tables.contact || []).filter((c) => c && !c.deleted);
+  const inter = (tables.interaction || []).filter((i) => i && !i.deleted && !i.planned && i.date && String(i.date).slice(0, 10) <= todayYmd);
+  const last = new Map();
+  for (const i of inter) {
+    const d = String(i.date).slice(0, 10);
+    if (!last.has(i.contact_id) || last.get(i.contact_id) < d) last.set(i.contact_id, d);
+  }
+  const followUps = [];
+  const birthdays = [];
+  for (const c of contacts) {
+    const name = c.name || [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Someone';
+    const bd = c.birthday || c.birth_date || c.birthdate;
+    if (bd && !c.deceased) {
+      const md = String(bd).slice(-5);
+      if (/^\d{2}-\d{2}$/.test(md)) {
+        let next = `${todayYmd.slice(0, 4)}-${md}`;
+        if (next < todayYmd) next = `${Number(todayYmd.slice(0, 4)) + 1}-${md}`;
+        const inDays = dayDiff(todayYmd, next);
+        if (inDays <= 30) birthdays.push({ id: c.id, name, date: next, inDays });
+      }
+    }
+    if (c.deceased || c.triage || c.status === 'triage') continue;
+    const tags = (c.tags || []).map((t) => String(t).toLowerCase());
+    const imported = c.imported_from || tags.includes('imported') || tags.includes('linkedin');
+    if (imported && !last.has(c.id)) continue;
+    const lastTouch = last.get(c.id) || (c.met_date && String(c.met_date).slice(0, 10)) || (c.created_at && String(c.created_at).slice(0, 10));
+    if (!lastTouch) continue;
+    const every = effectiveFrequencyDays(c, followUpDays);
+    const daysSince = dayDiff(lastTouch, todayYmd);
+    if (daysSince >= every) followUps.push({ id: c.id, name, daysSince, every, overdueBy: daysSince - every });
+  }
+  followUps.sort((a, b) => b.overdueBy / b.every - a.overdueBy / a.every);
+  birthdays.sort((a, b) => a.inDays - b.inDays);
+  return { followUps: followUps.slice(0, 12), birthdays: birthdays.slice(0, 8) };
+}

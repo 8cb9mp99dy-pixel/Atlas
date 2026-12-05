@@ -1,15 +1,42 @@
 {
   "name": "Atlas",
   "short_name": "Atlas",
-  "description": "My life at a glance.",
+  "description": "My life on one board.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F5F5F7",
-  "theme_color": "#F5F5F7",
+  "background_color": "#E9E4DA",
+  "theme_color": "#E9E4DA",
   "icons": [
-    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Calendar",
+      "url": "./#/calendar"
+    },
+    {
+      "name": "Money",
+      "url": "./#/money"
+    },
+    {
+      "name": "Reminders",
+      "url": "./#/reminders"
+    }
   ]
 }
