@@ -12,13 +12,29 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'news'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'news', 'claude'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
+const WEATHER = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/weather.json'), 'utf8'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
+// Claude, answered here: first it adds a reminder (a tool), then it says so.
+const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+function claudeAnswer(n) {
+  const start = { type: 'message_start', message: { id: `msg_${n}`, type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } };
+  const end = (reason) => [{ type: 'message_delta', delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 5 } }, { type: 'message_stop' }];
+  if (n === 1) return sse([start, { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'add_reminder', input: {} } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"title":"Water the plants",' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '"due":"2026-12-06"}' } },
+    { type: 'content_block_stop', index: 0 }, ...end('tool_use')]);
+  return sse([start, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Added **Water the plants** for tomorrow.' } },
+    { type: 'content_block_stop', index: 0 }, ...end('end_turn')]);
+}
+
 async function offline(context) {
+  let claudeCalls = 0;
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (route) => {
     const url = route.request().url();
     const cdn = /cdn\.jsdelivr\.net\/npm\/([^@/]+)@[^/]+\/(.+)$/.exec(url);
@@ -27,6 +43,12 @@ async function offline(context) {
       if (fs.existsSync(file)) return route.fulfill({ path: file, headers: { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'text/javascript', 'Access-Control-Allow-Origin': '*' } });
       return route.fulfill({ status: 404, body: '' });
     }
+    if (/api\.anthropic\.com\/v1\/messages/.test(url)) {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' } });
+      claudeCalls++;
+      return route.fulfill({ body: claudeAnswer(claudeCalls), headers: { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' } });
+    }
+    if (/api\.open-meteo\.com/.test(url)) return route.fulfill({ json: WEATHER, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (/api\.rss2json\.com/.test(url)) return route.fulfill({ json: NEWS, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (/example\.org\/img\//.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
     if (/basemaps\.cartocdn\.com/.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
@@ -56,7 +78,7 @@ async function offline(context) {
     console.log(`${results.length - failed}/${results.length} unit tests passed`);
 
     // 2. The board and every panel open without an error, computer and phone, light and dark.
-    const sizes = [['mac', { width: 1440, height: 900 }], ['iphone', { width: 390, height: 844 }]];
+    const sizes = [['mac', { width: 1440, height: 900 }], ['iphone', { width: 390, height: 844 }], ['4k', { width: 3840, height: 2160 }]];
     if (shots) fs.mkdirSync(path.join(__dirname, 'shots'), { recursive: true });
     for (const [label, viewport] of sizes) {
       for (const scheme of ['light', 'dark']) {
@@ -75,7 +97,7 @@ async function offline(context) {
           await p.evaluate((h) => { location.hash = `#/${h}`; }, name);
           await p.waitForTimeout(name === 'calendar' || name === 'places' ? 900 : 250);
           if (name && !(await p.$('.panel'))) errors.push(`no panel for ${name}`);
-          if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace('/', '-')}.png`) });
+          if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace('/', '-')}.png`), fullPage: !name && label !== 'iphone' });
         }
         // Quick add, palette, a note, Escape.
         await p.evaluate(() => { location.hash = '#/'; });
@@ -90,6 +112,23 @@ async function offline(context) {
         await p.waitForSelector('.pal');
         await p.keyboard.type('trip');
         await p.keyboard.press('Escape');
+        if (label === 'mac') {
+          // Claude: save a key, ask, the reminder is added, the answer shows, Undo takes it out.
+          await p.evaluate(() => { location.hash = '#/claude'; });
+          await p.fill('[name="claude-key"]', 'test-key-for-the-offline-check');
+          await p.click('[data-act="claude-key-save"]');
+          await p.fill('[data-claude-input]', 'Remind me to water the plants tomorrow');
+          await p.press('[data-claude-input]', 'Enter');
+          await p.waitForSelector('.claude-done', { timeout: 10000 }).catch(() => errors.push('Claude did not answer'));
+          const ok = await p.evaluate(() => window.__atlas.store.list('reminders').some((r) => r.title === 'Water the plants' && r.due === '2026-12-06'));
+          if (!ok) errors.push('Claude did not add the reminder');
+          if (!(await p.textContent('.claude-log')).includes('Added Water the plants')) errors.push('Claude\'s answer is missing');
+          if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-claude-chat.png`) });
+          await p.click('[data-act="claude-undo"]');
+          await p.waitForTimeout(200);
+          if (await p.evaluate(() => window.__atlas.store.list('reminders').some((r) => r.title === 'Water the plants'))) errors.push('Undo left Claude\'s reminder');
+          await p.evaluate(() => { localStorage.removeItem('atlas-claude'); localStorage.removeItem('atlas-claude-chat'); });
+        }
         if (errors.length) { failed++; console.log(`✗ ${label} ${scheme}: ${[...new Set(errors)].join(' | ')}`); }
         else console.log(`✓ ${label} ${scheme}: board + ${PANELS.length - 1} panels, quick add, palette`);
         await context.close();

@@ -1,7 +1,7 @@
 // Atlas offline: the page and its files are kept on the device. Network first (you always get
 // the newest version when online), the kept copy when offline. Library files from jsDelivr are
 // pinned to a version, so they are served from the copy once kept. Supabase is never cached.
-const CACHE = 'atlas-1.1.0';
+const CACHE = 'atlas-1.2.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/icons.svg', 'assets/icons/icon-48.png', 'assets/icons/icon-192.png',
   'css/tokens.css', 'css/base.css', 'css/board.css', 'css/panels.css', 'js/main.js'];
 

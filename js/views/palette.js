@@ -26,6 +26,7 @@ const COMMANDS = [
   { t: 'Places', i: 'map', k: 'g l', run: () => go('places') },
   { t: 'Calendar', i: 'calendar', k: 'g c', run: () => go('calendar') },
   { t: 'News', i: 'newspaper', k: 'g n', run: () => go('news') },
+  { t: 'Ask Claude', i: 'sparkles', k: 'g a', run: () => go('claude') },
   { t: 'Settings', i: 'settings', k: 'g s', run: () => go('settings') },
   { t: 'Show or hide amounts', i: 'eye', run: () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }) },
   { t: 'Connect another device', i: 'link', run: () => go('settings', ['devices']) },

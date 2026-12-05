@@ -437,5 +437,49 @@
   }
  ],
  "images": [],
- "purged": {}
+ "purged": {},
+ "settings": {
+  "updatedAt": "2026-12-01T10:00:00.000Z",
+  "weatherPlace": {
+   "name": "Testville",
+   "lat": 50.85,
+   "lng": 5.69
+  }
+ },
+ "habits": [
+  {
+   "id": "h1",
+   "title": "Read 20 min",
+   "done": {
+    "2026-12-01": true,
+    "2026-12-02": true,
+    "2026-12-03": true,
+    "2026-12-04": true
+   },
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  },
+  {
+   "id": "h2",
+   "title": "Run",
+   "done": {
+    "2026-12-02": true,
+    "2026-12-05": true
+   },
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  }
+ ],
+ "countdowns": [
+  {
+   "id": "c1",
+   "title": "Christmas at home",
+   "date": "2026-12-24",
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  }
+ ]
 }

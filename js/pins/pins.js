@@ -9,6 +9,8 @@ import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
 import { news } from '../modules/news.js';
 import { newsRow } from '../views/news.js';
+import { MORE_PINS } from './more.js';
+import { weather, weatherKind } from '../modules/weather.js';
 
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
@@ -50,20 +52,26 @@ function notConfigured(ctx, id, name, what) {
   return null;
 }
 
+function todayWeather(ctx) {
+  const w = weather(ctx.settings.weatherPlace).data;
+  if (!w) return '';
+  return html` <span class="wx-inline">${icon(weatherKind(w.now.code).icon)} ${w.now.temp}° · ${w.days[0] ? `${w.days[0].max}° / ${w.days[0].min}°` : ''}</span>`;
+}
+
 export const PINS = [
   {
     id: 'today', title: 'Today', icon: 'sun',
     body(ctx) {
       const b = reminderBuckets(ctx.doc, ctx.td);
-      const items = datedItems(ctx.doc).filter((i) => i.kind !== 'reminder' && i.kind !== 'blocked' && (i.end || i.start) >= ctx.td)
+      const items = datedItems(ctx.doc, ctx.ext).filter((i) => i.kind !== 'reminder' && i.kind !== 'blocked' && (i.end || i.start) >= ctx.td)
         .sort((a, c) => a.start.localeCompare(c.start) || (a.startTime || '').localeCompare(c.startTime || ''));
       const next = items[0];
       const blockedNow = alive(ctx.doc.blocked).find((x) => x.start <= ctx.td && (x.end || x.start) >= ctx.td);
       const n = ctx.now;
       return html`<div class="today">
-        <p class="hand big">${DAYS_LONG[n.getDay()]}</p>
-        <p class="today-date">${n.getDate()} ${MONTH_LONG[n.getMonth()]} · week ${isoWeek(n)}</p>
-        <p class="muted small">${greeting(n)}.</p>
+        <a class="today-head" href="#/calendar/${ctx.td}"><p class="hand big">${DAYS_LONG[n.getDay()]}</p>
+        <p class="today-date">${n.getDate()} ${MONTH_LONG[n.getMonth()]} · week ${isoWeek(n)}</p></a>
+        <p class="muted small">${greeting(n)}.${todayWeather(ctx)}</p>
         ${blockedNow ? html`<p class="tag-line">${icon('circle-alert')} ${blockedNow.label}</p>` : ''}
         <a class="today-counts" href="#/reminders">
           <span><b class="num">${b.today.length}</b> due today</span>
@@ -140,7 +148,7 @@ export const PINS = [
     tools: () => html`<a class="icon-btn small" href="#/calendar" aria-label="Open the calendar">${icon('chevron-right')}</a>`,
     body(ctx) {
       const mon = startOfWeek(parseYmd(ctx.td));
-      const days = byDay(datedItems(ctx.doc), ymd(mon), 7);
+      const days = byDay(datedItems(ctx.doc, ctx.ext), ymd(mon), 7);
       const colors = ctx.settings.eventColors || {};
       return html`<ol class="week">${Object.entries(days).map(([d, items]) => {
         const date = parseYmd(d);
@@ -243,11 +251,11 @@ export const PINS = [
       const fu = (r.followUps || []).slice(0, 5);
       const bd = (r.birthdays || []).slice(0, 3);
       return html`
-        ${fu.length ? html`<ul class="people">${fu.map((p) => html`<li>
+        ${fu.length ? html`<ul class="people">${fu.map((p) => html`<li><a class="ppl-row" href="${APPS.racine || '#'}" target="_blank" rel="noopener" title="Open Racine">
           <span class="avatar" style="${p.photoUrl ? `background-image:url('${p.photoUrl}')` : ''}">${p.photoUrl ? '' : initials(p.name)}</span>
           <span class="ppl-txt"><b>${p.name}</b><span class="muted small">${p.daysSince} days · every ${p.every} d</span></span>
-        </li>`)}</ul>` : html`<p class="muted small">Everyone is up to date.</p>`}
-        ${bd.length ? html`<p class="lbl" style="margin-top:10px">${icon('cake')} Birthdays</p><ul class="bdays">${bd.map((b) => html`<li><span>${b.name}</span><span class="muted small">${b.inDays === 0 ? 'today' : b.inDays === 1 ? 'tomorrow' : `in ${b.inDays} d`} · ${fmtDay(b.date)}</span></li>`)}</ul>` : ''}
+        </a></li>`)}</ul>` : html`<p class="muted small">Everyone is up to date.</p>`}
+        ${bd.length ? html`<p class="lbl" style="margin-top:10px">${icon('cake')} Birthdays</p><ul class="bdays">${bd.map((b) => html`<li><a href="#/calendar/${b.date}"><span>${b.name}</span><span class="muted small">${b.inDays === 0 ? 'today' : b.inDays === 1 ? 'tomorrow' : `in ${b.inDays} d`} · ${fmtDay(b.date)}</span></a></li>`)}</ul>` : ''}
         ${sourceLine(ctx, 'racine', 'Racine')}`;
     },
   },
@@ -279,6 +287,8 @@ PINS.push({
     return html`<ul class="news-list news-grid">${items.map((it) => newsRow(it))}</ul>`;
   },
 });
+
+PINS.push(...MORE_PINS);
 
 export function initials(name) {
   return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');

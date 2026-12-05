@@ -25,7 +25,9 @@ import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi 
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
 import { settingsPanel } from './views/settings.js';
 import { newsPanel } from './views/news.js';
+import { claudePanel } from './views/claude.js';
 import { onNews, refreshNews } from './modules/news.js';
+import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
 import { VERSION } from './modules/version.js';
 
@@ -37,11 +39,13 @@ let layout = {};
 /* ---------- What every part draws from ---------- */
 function ctx() {
   const doc = store.getDoc();
-  return { doc, now: new Date(), td: today(), settings: doc.settings, src: source, thumb: thumbUrl };
+  const cals = source('calendars');
+  const ext = (doc.settings.calendars || []).length && cals.payload ? cals.payload.events || [] : [];
+  return { doc, now: new Date(), td: today(), settings: doc.settings, src: source, thumb: thumbUrl, ext };
 }
 
 /* ---------- Keeping the field you are in across a redraw ---------- */
-const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
+const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture', 'data-claude-input'];
 const SCROLLERS = '.panel-body, .pin-body, .kcards';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
@@ -155,6 +159,7 @@ const PANELS = {
   calendar: (c, r) => calendarPanel(c, r.params),
   settings: (c, r) => settingsPanel(c, r.params),
   news: () => newsPanel(),
+  claude: () => claudePanel(),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -204,6 +209,7 @@ function renderTop(c) {
       <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
+      <a class="icon-btn" href="#/claude" title="Claude (G A)" aria-label="Claude">${icon('sparkles')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
@@ -230,9 +236,17 @@ function syncDot() {
 let pending = false;
 let pointerDown = false;
 let waitingForPointer = false;
+/** Big screens: everything grows with the window, so a 4K display shows the same board, larger. */
+function screenScale(s) {
+  if (s.bigScreen === 'off') return 1;
+  const w = window.innerWidth;
+  return w <= 1680 ? 1 : Math.min(2.4, Math.round((w / 1680) * 100) / 100);
+}
+let lastW = window.innerWidth;
+window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) > 40) { lastW = window.innerWidth; board.querySelectorAll('[data-pin]').forEach((el) => { el._html = ''; }); scheduleRender(); } });
 function applyLook(s) {
   const root = document.documentElement;
-  root.style.setProperty('--base', `${s.fontSize || 16}px`);
+  root.style.setProperty('--base', `${(s.fontSize || 16) * screenScale(s)}px`);
   if (s.theme && s.theme !== getThemePref()) setThemePref(s.theme);
   setHidden(!!s.hideAmounts);
 }
@@ -370,7 +384,7 @@ document.addEventListener('submit', (e) => {
     const max = Math.max(0, ...store.list('items').filter((i) => i.projectId === f.dataset.id).map((i) => i.order ?? 0));
     store.add('items', { projectId: f.dataset.id, column: f.dataset.col, title: v, due: null, order: max + 1 });
     input.value = '';
-  }
+  } else if (actions[`form-${kind}`]) actions[`form-${kind}`](f, v, input);
   scheduleRender();
 });
 
@@ -420,7 +434,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news' };
+const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', a: 'claude' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {
@@ -471,6 +485,7 @@ wireBoard(board, (id) => layout[id]);
 store.subscribe(scheduleRender);
 onSources(scheduleRender);
 onNews(scheduleRender);
+onWeather(scheduleRender);
 refreshNews();
 setInterval(() => { if (document.visibilityState === 'visible') refreshNews(); }, 10 * 60000);
 onImages(scheduleRender);

@@ -5,6 +5,7 @@
 // Deployed with JWT check off (the publishable key is enough to call it); the Atlas secret is the key.
 // @ts-nocheck
 import { trackrSummary, racineSummary, todayIn } from './summaries.js';
+import { icsEvents, calendarUrl } from './icsread.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL');
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -13,6 +14,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+const addDays = (ymd, n) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 const ANON = Deno.env.get('SUPABASE_ANON_KEY');
@@ -74,6 +76,26 @@ const ADAPTERS = {
     }
     return { status: 'ok', payload };
   },
+  // Calendars you subscribe to (Apple Calendar's public link, Google, Outlook): read here, so the
+  // browser needs no CORS and the links never leave Atlas's own row.
+  async calendars(ctx) {
+    const cals = (ctx.calendars || []).filter((c) => c && c.url && !c.off).slice(0, 8);
+    if (!cals.length) return { status: 'not-configured', error: 'No calendar linked. Add one in Settings → Calendars.' };
+    const from = addDays(ctx.today, -14); const to = addDays(ctx.today, 180);
+    const events = []; const errors = [];
+    await Promise.all(cals.map(async (c) => {
+      const url = calendarUrl(c.url);
+      if (!url) { errors.push(`${c.name || 'A calendar'}: only iCloud, Google and Outlook links are read.`); return; }
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { Accept: 'text/calendar' } });
+        if (!res.ok) throw new Error(`${res.status}`);
+        const text = (await res.text()).slice(0, 5_000_000);
+        for (const e of icsEvents(text, { from, to, tz: ctx.tz, cal: c.id })) events.push({ ...e, calId: c.id, calName: c.name || 'Calendar' });
+      } catch (e) { errors.push(`${c.name || 'A calendar'} could not be read (${String(e.message || e).slice(0, 60)}).`); }
+    }));
+    if (!events.length && errors.length) return { status: 'error', error: errors.join(' ') };
+    return { status: 'ok', payload: { events: events.slice(0, 1500), errors } };
+  },
   // Hybrid keeps its data on the Mac for now. When it syncs to the cloud, read it here.
   async hybrid() { return { status: 'not-connected', error: 'Hybrid keeps its data on your Mac for now.' }; },
 };
@@ -90,9 +112,13 @@ Deno.serve(async (req) => {
     const v = await rpc('atlas_version', { secret });
     if (!v) return json({ error: 'This Atlas is not in the cloud yet. Try again in a moment.' }, 403);
   } catch (e) { return json({ error: `Could not check this Atlas: ${e.message}` }, 500); }
-  let followUpDays = 42;
-  try { const d = await rpc('atlas_get', { secret }); followUpDays = Number(d?.data?.settings?.followUpDays) || 42; } catch { /* default */ }
-  const ctx = { today: todayIn(body.tz), followUpDays };
+  let followUpDays = 42; let calendars = [];
+  try {
+    const d = await rpc('atlas_get', { secret });
+    followUpDays = Number(d?.data?.settings?.followUpDays) || 42;
+    calendars = Array.isArray(d?.data?.settings?.calendars) ? d.data.settings.calendars : [];
+  } catch { /* default */ }
+  const ctx = { today: todayIn(body.tz), tz: body.tz || 'Europe/Amsterdam', followUpDays, calendars };
   const ids = body.only && ADAPTERS[body.only] ? [body.only] : Object.keys(ADAPTERS);
   const sources = {};
   await Promise.all(ids.map(async (id) => {

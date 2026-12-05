@@ -12,7 +12,9 @@ const ICONS = [
   'undo-2', 'cloud', 'cloud-off', 'circle-alert', 'users', 'activity', 'map',
   'image', 'link', 'pencil', 'copy', 'download', 'upload', 'grip-vertical', 'clock',
   'newspaper', 'external-link', 'sticky-note', 'trending-up', 'plane', 'cake', 'dumbbell',
-  'list-checks', 'globe', 'landmark', 'cpu',
+  'list-checks', 'globe', 'landmark', 'cpu', 'cloud-sun', 'cloud-rain', 'cloud-snow', 'cloud-lightning',
+  'cloud-fog', 'cloud-drizzle', 'wind', 'droplets', 'timer', 'play', 'pause', 'square', 'flame', 'hourglass',
+  'sparkles', 'send', 'key-round', 'rotate-ccw', 'locate', 'arrow-up', 'circle-check', 'calendar-sync',
 ];
 
 const dir = process.argv[2];

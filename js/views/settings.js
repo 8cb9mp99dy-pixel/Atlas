@@ -13,12 +13,15 @@ import { KINDS } from './calendar.js';
 import { PINS } from '../pins/pins.js';
 import { deleteImageForGood } from '../modules/images.js';
 import { VERSION } from '../modules/version.js';
+import { calendarUrl } from '../modules/icsread.js';
+import { apiKey as claudeKey } from './claude.js';
 
-const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['feed', 'Calendar feed'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
+const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
 const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', projects: 'Project', items: 'Card', places: 'Place', events: 'Event', blocked: 'Blocked period', income: 'Income', notes: 'Note', images: 'Photo' };
 
 act('set-section', (el) => { ui.section = el.dataset.value; history.replaceState(null, '', `#/settings/${ui.section}`); });
+act('set-bigscreen', (el) => store.setSettings({ bigScreen: el.dataset.value }));
 act('set-theme', (el) => { setThemePref(el.dataset.value); store.setSettings({ theme: el.dataset.value }); });
 act('pin-toggle', (el) => {
   const hidden = new Set(store.getDoc().layout.hidden || []);
@@ -56,6 +59,24 @@ act('blocked-add', () => {
   store.add('blocked', { label: 'Exam week', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) });
 });
 act('blocked-delete', (el) => { store.remove('blocked', el.dataset.id); toast('Removed', { undo: () => store.restore('blocked', el.dataset.id) }); });
+act('cal-add', async (el) => {
+  const f = el.closest('[data-cal-form]');
+  const name = f.querySelector('[name="cal-name"]').value.trim() || 'Calendar';
+  const url = f.querySelector('[name="cal-url"]').value.trim();
+  if (!calendarUrl(url)) { toast('Paste a webcal:// or https:// link from iCloud, Google or Outlook.'); return; }
+  const cals = [...(store.getDoc().settings.calendars || []), { id: Math.random().toString(36).slice(2, 10), name, url }];
+  store.setSettings({ calendars: cals });
+  f.querySelectorAll('input').forEach((i) => { i.value = ''; });
+  toast(`${name} linked. Reading it…`);
+  try { await syncNow(); } catch { /* sent later */ }
+  await refreshSources('calendars');
+});
+act('cal-remove', (el) => {
+  const before = store.getDoc().settings.calendars || [];
+  store.setSettings({ calendars: before.filter((c) => c.id !== el.dataset.id) });
+  toast('Calendar unlinked', { undo: () => store.setSettings({ calendars: before }) });
+});
+act('cal-refresh', () => refreshSources('calendars'));
 act('event-colour', (el) => store.setSettings({ eventColors: { ...store.getDoc().settings.eventColors, [el.dataset.kind]: el.value } }));
 act('export-json', () => {
   const blob = new Blob([JSON.stringify(store.getDoc(), null, 2)], { type: 'application/json' });
@@ -109,6 +130,8 @@ export function settingsPanel(ctx, params) {
   if (sec === 'look') {
     const pref = getThemePref();
     body = html`<section class="block"><h4>Theme</h4><div class="segmented" role="group" aria-label="Theme">${[['system', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([k, t, i]) => html`<button type="button" data-act="set-theme" data-value="${k}" aria-pressed="${pref === k}">${icon(i)} ${t}</button>`)}</div></section>
+      <section class="block"><h4>Big screens</h4><div class="segmented" role="group" aria-label="Big screens">${[['scale', 'Grow with the screen', 'monitor'], ['off', 'Keep the same size', 'eye']].map(([k, t, i]) => html`<button type="button" data-act="set-bigscreen" data-value="${k}" aria-pressed="${(s.bigScreen || 'scale') === k}">${icon(i)} ${t}</button>`)}</div>
+        <p class="muted small">On a wide or 4K display the whole board grows so it fills the screen like on a laptop.</p></section>
       <section class="block"><h4>Text size</h4><label>Size <input type="range" class="range" min="14" max="19" step="1" data-edit="settings::fontSize" data-type="number" value="${s.fontSize || 16}" aria-label="Text size"> <b class="num">${s.fontSize || 16} px</b></label></section>
       <section class="block"><h4>Amounts</h4><label class="check-label"><input type="checkbox" data-edit="settings::hideAmounts" ${s.hideAmounts ? raw('checked') : ''}> Hide every amount (the eye in the top bar does the same)</label></section>
       <section class="block"><h4>Dates</h4><p class="muted small">Weeks start on Monday · dates dd/mm/yyyy · 24-hour times · euros.</p></section>`;
@@ -146,6 +169,33 @@ export function settingsPanel(ctx, params) {
         <li>Add <code>RACINE_SECRET</code> = the sync code from Racine's settings.</li>
         <li>Come back here and press Test connections.</li></ol>
         <p class="muted small">Hybrid: once its data is in the cloud, its reader is one new file in the function.</p></details>`;
+  } else if (sec === 'calendars') {
+    const cals = s.calendars || [];
+    const st = ctx.src('calendars');
+    body = html`<p>Atlas can show your Apple Calendar events on the board and in its calendar (read-only). Apple has no way for a web app to sign in to iCloud, so you share each calendar as a private link, once.</p>
+      <details class="block" open><summary>Get the link (1 minute per calendar)</summary>
+        <p><b>Mac</b>: Calendar → right-click the calendar in the list → Share Calendar… → tick <b>Public Calendar</b> → Done. Right-click again → Share Calendar… → copy the webcal:// link.</p>
+        <p><b>iPhone</b>: Calendar → Calendars → ⓘ next to the calendar → turn on <b>Public Calendar</b> → Share Link… → Copy.</p>
+        <p class="muted small">Only someone with the link can read it. Atlas reads it on its server when you open it, and never changes it. Google and Outlook calendars work the same way (their "secret address in iCal format").</p></details>
+      <section class="block"><h4>Linked calendars</h4>
+        ${cals.length ? html`<ul class="toggle-list">${cals.map((c) => html`<li class="row-between"><span>${icon('calendar')} <b>${c.name}</b> <span class="muted tiny">${String(c.url).replace(/^[a-z]+:\/\/([^/]+).*$/, '$1')}</span></span>
+          <button type="button" class="btn small btn-danger" data-act="cal-remove" data-id="${c.id}">Unlink</button></li>`)}</ul>
+          <p class="muted small">${st.status === 'ok' ? `${(st.payload.events || []).length} events read ${ago(st.fetchedAt)}.${(st.payload.errors || []).length ? ` ${st.payload.errors.join(' ')}` : ''}` : st.error || 'Not read yet.'} <button type="button" class="link-btn" data-act="cal-refresh" aria-label="Read again">${icon('refresh-cw')}</button></p>`
+          : html`<p class="muted small">None yet.</p>`}
+      </section>
+      <section class="block" data-cal-form><h4>Link a calendar</h4>
+        <div class="form-grid"><label>Name <input class="input" name="cal-name" placeholder="Personal" autocomplete="off"></label>
+        <label class="full">Link <input class="input mono" name="cal-url" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off"></label></div>
+        <div class="row"><button type="button" class="btn btn-primary" data-act="cal-add">${icon('calendar-sync')} Link this calendar</button></div>
+      </section>
+      <section class="block"><h4>Reminders</h4><p class="muted small">Apple Reminders has no link to share, so Atlas can't read it. Atlas has its own reminders (top bar, ⌘K), and its calendar feed puts them in Apple Calendar.</p></section>`;
+  } else if (sec === 'claude') {
+    const has = !!claudeKey();
+    body = html`<p>Claude can answer questions about your board and add reminders, events, notes, goals, habits and countdowns for you (each with Undo). Open it with the ${icon('sparkles')} button in the top bar, ⌘K → Ask Claude, or G then A.</p>
+      <section class="block"><h4>Your Claude API key</h4>
+        <p class="muted small">${has ? 'A key is saved on this device.' : 'No key on this device yet.'} Get one at console.anthropic.com → API keys. Each question is billed to it (usually a cent or two). The key stays on this device only: it is never synced, never in a backup, and each device needs its own.</p>
+        <div class="row"><a class="btn btn-primary" href="#/claude">${icon('sparkles')} ${has ? 'Open Claude' : 'Add a key in Claude'}</a></div></section>
+      <section class="block"><h4>What is sent</h4><p class="muted small">Only when you ask: your question, the conversation so far and a short summary of your board (your reminders, events, goals, habits, countdowns, recent notes, people to get back to, and this month's money, but no amounts while the eye hides them). Nothing is sent in the background.</p></section>`;
   } else if (sec === 'feed') {
     const t = s.icsToken;
     body = html`<p>Subscribe once and your Atlas events, trips, deadlines, dated reminders and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>

@@ -84,7 +84,7 @@ function toFc(items, colors) {
       editable: i.ref.coll === 'events' || i.ref.coll === 'reminders' || i.ref.coll === 'milestones' || i.ref.coll === 'projects',
       durationEditable: i.ref.coll === 'events',
       classNames: i.done ? ['is-done'] : [],
-      extendedProps: { ref: i.ref },
+      extendedProps: { ref: i.ref, where: i.where, calName: i.calName },
     };
   });
 }
@@ -108,7 +108,7 @@ function dropped(info) {
 export async function mountCalendar(root, ctx) {
   const el = root.querySelector('[data-calendar]');
   if (!el) { if (cal) { cal.destroy(); cal = null; calEl = null; } return; }
-  const events = toFc(datedItems(ctx.doc), ctx.settings.eventColors || {});
+  const events = toFc(datedItems(ctx.doc, ctx.ext), ctx.settings.eventColors || {});
   if (cal && calEl === el) { cal.removeAllEvents(); cal.addEventSource(events); if (ui.date) { cal.gotoDate(ui.date); ui.date = null; } return; }
   try {
     await loadFullCalendar();
@@ -154,6 +154,7 @@ export async function mountCalendar(root, ctx) {
       else if (ref.coll === 'milestones') { const m = store.get('milestones', ref.id); if (m) location.hash = `#/goal/${m.goalId}`; }
       else if (ref.coll === 'projects') location.hash = `#/project/${ref.id}`;
       else if (ref.coll === 'blocked') location.hash = '#/settings/blocked';
+      else if (ref.coll === 'linked') { const e = info.event; toast(`${e.title}${e.allDay ? '' : ` · ${String(e.start.getHours()).padStart(2, '0')}:${String(e.start.getMinutes()).padStart(2, '0')}`}${e.extendedProps.where ? ` · ${e.extendedProps.where}` : ''} (from ${e.extendedProps.calName}; change it in that calendar)`, { ms: 6000 }); }
     },
     eventDrop: dropped,
     eventResize: dropped,

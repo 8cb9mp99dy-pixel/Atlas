@@ -75,8 +75,10 @@ export function goalProgress(doc, g, pockets = []) {
 
 /* ---- Calendar: everything dated, one shape ---- */
 /** [{ id, kind, title, start, end, startTime, allDay, color?, ref: { coll, id } }] */
-export function datedItems(doc) {
+/** Everything with a date. ext = events from linked calendars (read-only). */
+export function datedItems(doc, ext = []) {
   const out = [];
+  for (const e of ext || []) out.push({ id: e.id, kind: 'linked', title: e.title, start: e.start, end: e.end || e.start, startTime: e.allDay ? null : e.startTime, endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay, where: e.where, calName: e.calName, ref: { coll: 'linked', id: e.id } });
   for (const e of alive(doc.events)) out.push({ id: `ev-${e.id}`, kind: e.kind || 'personal', title: e.title, start: e.start, end: e.end || e.start, startTime: e.allDay ? null : e.startTime, endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay || !e.startTime, color: e.color, ref: { coll: 'events', id: e.id } });
   for (const r of alive(doc.reminders)) if (r.due) out.push({ id: `rem-${r.id}`, kind: 'reminder', title: r.title, start: r.due, end: r.due, startTime: r.time || null, allDay: !r.time, done: r.status === 'done', ref: { coll: 'reminders', id: r.id } });
   for (const m of alive(doc.milestones)) if (m.due) out.push({ id: `ms-${m.id}`, kind: 'deadline', title: m.title, start: m.due, end: m.due, allDay: true, done: m.done, ref: { coll: 'milestones', id: m.id } });

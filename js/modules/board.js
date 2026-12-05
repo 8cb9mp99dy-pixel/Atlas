@@ -17,28 +17,35 @@ export const DEFAULT_LAYOUT = {
   week: { x: 18, y: 0, w: 6, h: 21 },
   networth: { x: 0, y: 14, w: 5, h: 12 },
   tofinish: { x: 5, y: 17, w: 7, h: 12 },
-  goals: { x: 12, y: 17, w: 6, h: 14 },
+  goals: { x: 12, y: 17, w: 6, h: 12 },
   trips: { x: 18, y: 21, w: 6, h: 14 },
   people: { x: 0, y: 26, w: 5, h: 14 },
   map: { x: 5, y: 29, w: 13, h: 15 },
   training: { x: 18, y: 35, w: 6, h: 9 },
   news: { x: 0, y: 44, w: 24, h: 13 },
+  weather: { x: 0, y: 57, w: 6, h: 17 },
+  habits: { x: 6, y: 57, w: 6, h: 17 },
+  focus: { x: 12, y: 57, w: 6, h: 17 },
+  countdowns: { x: 18, y: 57, w: 6, h: 17 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */
 export function placePins(ids, saved = {}) {
   const out = {};
   let bottom = 0;
+  const put = (id, p) => { out[id] = clampPin({ ...p }); bottom = Math.max(bottom, out[id].y + out[id].h); };
+  // 1. Where you put them. 2. Their usual place, if it is free. 3. The first free spot.
+  for (const id of ids) if (saved[id]) put(id, saved[id]);
   for (const id of ids) {
-    const p = saved[id] || DEFAULT_LAYOUT[id];
-    if (p) { out[id] = clampPin({ ...p }); bottom = Math.max(bottom, out[id].y + out[id].h); }
+    const d = DEFAULT_LAYOUT[id];
+    if (out[id] || !d) continue;
+    if (!Object.values(out).some((p) => overlaps(p, d))) put(id, d);
   }
-  // New pins (a new note) go in the first free column gap at the top, else below everything.
   for (const id of ids) {
     if (out[id]) continue;
-    const size = { w: 4, h: 9 };
-    out[id] = findSpot(out, size) || { x: 0, y: bottom, ...size };
-    bottom = Math.max(bottom, out[id].y + out[id].h);
+    const d = DEFAULT_LAYOUT[id];
+    const size = d ? { w: d.w, h: d.h } : { w: 4, h: 9 };
+    put(id, findSpot(out, size) || { x: 0, y: bottom, ...size });
   }
   return out;
 }
@@ -78,7 +85,10 @@ export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', 
 let drag = null;
 export const isDragging = () => !!drag;
 
-function colWidth(board) { return (board.clientWidth - 44) / COLS; }
+/** The interface grows on big screens (the root font size), so the grid's row and margins do too. */
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+export const rowPx = () => ROW * remPx() / 16;
+function colWidth(board) { return (board.clientWidth - 2.75 * remPx()) / COLS; }
 
 function savePos(id, pos) {
   const pins = { ...store.getDoc().layout.pins, [id]: clampPin({ ...pos }) };
@@ -103,7 +113,7 @@ export function wireBoard(board, getPos) {
     if (!el) return;
     e.preventDefault();
     const start = { ...getPos(id) };
-    drag = { id, mode, el, start, sx: e.clientX, sy: e.clientY, cw: colWidth(board), moved: false };
+    drag = { id, mode, el, start, sx: e.clientX, sy: e.clientY, cw: colWidth(board), rh: rowPx(), moved: false };
     el.classList.add(mode === 'move' ? 'is-moving' : 'is-sizing');
     el.style.zIndex = 9999;
     el.setPointerCapture(e.pointerId);
@@ -116,7 +126,7 @@ export function wireBoard(board, getPos) {
       drag.el.style.transform = `translate(${dx}px, ${dy}px) rotate(0deg) scale(1.02)`;
     } else {
       const w = Math.max(MIN_W, drag.start.w + Math.round(dx / drag.cw));
-      const h = Math.max(MIN_H, drag.start.h + Math.round(dy / ROW));
+      const h = Math.max(MIN_H, drag.start.h + Math.round(dy / drag.rh));
       drag.el.style.setProperty('--w', Math.min(COLS - drag.start.x, w));
       drag.el.style.setProperty('--h', h);
     }
@@ -129,8 +139,8 @@ export function wireBoard(board, getPos) {
     if (!d.moved) { d.el.style.zIndex = d.start.z || 1; return; }
     const dx = e.clientX - d.sx; const dy = e.clientY - d.sy;
     const pos = { ...d.start, z: topZ() + 1 };
-    if (d.mode === 'move') { pos.x = d.start.x + Math.round(dx / d.cw); pos.y = d.start.y + Math.round(dy / ROW); }
-    else { pos.w = d.start.w + Math.round(dx / d.cw); pos.h = d.start.h + Math.round(dy / ROW); }
+    if (d.mode === 'move') { pos.x = d.start.x + Math.round(dx / d.cw); pos.y = d.start.y + Math.round(dy / d.rh); }
+    else { pos.w = d.start.w + Math.round(dx / d.cw); pos.h = d.start.h + Math.round(dy / d.rh); }
     savePos(d.id, pos);
   };
   board.addEventListener('pointerup', end);
@@ -151,5 +161,5 @@ export function wireBoard(board, getPos) {
   });
 }
 
-export const boardHeight = (layout) => Math.max(...Object.values(layout).map((p) => (p.y + p.h) * ROW), 400) + 80;
+export const boardHeight = (layout) => Math.max(...Object.values(layout).map((p) => (p.y + p.h) * rowPx()), 400) + 80;
 export { raw };

@@ -133,7 +133,7 @@ export function sparkline(values, { w = 160, h = 40, cls = '' } = {}) {
 /** Bars: [{ label, a, b }] two series side by side (earned / spent). */
 export function bars(rows, { h = 70, labels = true } = {}) {
   const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.a || 0), Math.abs(r.b || 0)]));
-  return html`<div class="bars" style="height:${h}px">${rows.map((r) => html`<div class="bar-col" title="${r.title || r.label}">
+  return html`<div class="bars" style="height:${h / 16}rem">${rows.map((r) => html`<div class="bar-col" title="${r.title || r.label}">
     <div class="bar-pair"><i class="bar a" style="height:${(Math.abs(r.a || 0) / max) * 100}%"></i><i class="bar b" style="height:${(Math.abs(r.b || 0) / max) * 100}%"></i></div>
     ${labels ? html`<span>${r.label}</span>` : ''}</div>`)}</div>`;
 }

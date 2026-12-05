@@ -1,6 +1,6 @@
 # Atlas
 
-My life on one board: a Mac-first board of clean black-and-white cards — today, this month's money, reminders, the week, goals, projects, places to visit (and when I could go), people to follow up, training, news — with summaries from my other apps (Trackr, Racine, Hybrid). Plain HTML/CSS/JavaScript, no build step, on GitHub Pages.
+My life on one board: a Mac-first board of clean black-and-white cards — today, this month's money, reminders, the week, goals, projects, places to visit (and when I could go), people to follow up, training, news, weather, habits, a focus timer, countdowns, and Claude — with summaries from my other apps (Trackr, Racine, Hybrid). Plain HTML/CSS/JavaScript, no build step, on GitHub Pages.
 
 Live: https://8cb9mp99dy-pixel.github.io/Atlas/
 
@@ -10,7 +10,10 @@ Live: https://8cb9mp99dy-pixel.github.io/Atlas/
 - **⌘K** or **/**: find anything, run any command. **Shift N**: a new note. **g** then **c**: calendar (h, m, r, o, p, l, s for the others). **Esc** closes.
 - **Pins**: drag by the top, resize from the bottom-right corner; Settings → Pins hides or resets them.
 - **Another device**: Settings → Devices → copy the link, open it on the other device. No account, no password.
-- **Apple Calendar**: Settings → Calendar feed → make the link → subscribe.
+- **Apple Calendar → Atlas**: share a calendar as a Public Calendar, paste its link in Settings → Apple Calendar.
+- **Atlas → Apple Calendar**: Settings → Calendar feed → make the link → subscribe.
+- **Claude**: the ✦ button (or g then a). Add your own Claude API key once per device; Claude can answer about the board and add reminders, events, notes, goals, habits and countdowns, each with Undo.
+- **Big screens**: everything grows with the window (4K included); Settings → Look → Big screens turns it off.
 
 ## Connecting Trackr and Racine (once)
 
