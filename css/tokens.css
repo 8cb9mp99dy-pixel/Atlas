@@ -1,0 +1,55 @@
+/* Design tokens. Every colour, size and duration comes from here so themes switch at once.
+   The look is decided on the Phase 3 mocks (bento as in the prompt, or Trackr's ink). */
+:root {
+  --bg: #F5F5F7;
+  --card: #FFFFFF;
+  --card-2: #F0F0F2;
+  --text: #1D1D1F;
+  --muted: #6E6E73;
+  --hairline: rgba(0, 0, 0, 0.08);
+  --accent: #1D1D1F;
+  --on-accent: #FFFFFF;
+  --gain: #1E8E3E;
+  --loss: #D93025;
+  --focus: #0A84FF;
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-xs: 12px;
+  --fs-s: 14px;
+  --fs-m: 16px;
+  --fs-l: 20px;
+  --fs-xl: 28px;
+  --fs-kpi: 40px;
+
+  --radius: 20px;
+  --radius-s: 12px;
+  --gap: 16px;
+  --pad: 20px;
+  --touch: 44px;
+  --sidebar-w: 232px;
+  --tabbar-h: 64px;
+
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-sheet: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+:root[data-theme="dark"] {
+  --bg: #0B0B0C;
+  --card: #161618;
+  --card-2: #1F1F22;
+  --text: #F5F5F7;
+  --muted: #98989F;
+  --hairline: rgba(255, 255, 255, 0.09);
+  --accent: #F5F5F7;
+  --on-accent: #0B0B0C;
+  --gain: #34C759;
+  --loss: #FF6961;
+  --focus: #64D2FF;
+  --shadow-sheet: 0 12px 40px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}
