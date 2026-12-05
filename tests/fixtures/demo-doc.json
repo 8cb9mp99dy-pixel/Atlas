@@ -1,0 +1,441 @@
+{
+ "v": 1,
+ "reminders": [
+  {
+   "id": "r1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Pay rent",
+   "due": "2026-12-05",
+   "status": "open",
+   "priority": "high",
+   "recurrence": {
+    "freq": "monthly",
+    "interval": 1
+   },
+   "tags": [
+    "admin"
+   ],
+   "notes": "",
+   "allDay": true
+  },
+  {
+   "id": "r2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Return library books",
+   "due": "2026-12-03",
+   "status": "open",
+   "priority": "normal",
+   "recurrence": {
+    "freq": "none",
+    "interval": 1
+   },
+   "tags": [],
+   "notes": "",
+   "allDay": true
+  },
+  {
+   "id": "r3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Book train to Brussels",
+   "due": "2026-12-07",
+   "status": "open",
+   "priority": "normal",
+   "recurrence": {
+    "freq": "none",
+    "interval": 1
+   },
+   "tags": [
+    "trip"
+   ],
+   "notes": "",
+   "allDay": true
+  },
+  {
+   "id": "r4",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Send invoice to studio",
+   "due": "2026-12-09",
+   "time": "10:00",
+   "status": "open",
+   "priority": "normal",
+   "recurrence": {
+    "freq": "none",
+    "interval": 1
+   },
+   "tags": [
+    "work"
+   ],
+   "notes": "",
+   "allDay": false
+  },
+  {
+   "id": "r5",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Buy a gift for Mia",
+   "due": null,
+   "status": "open",
+   "priority": "normal",
+   "recurrence": {
+    "freq": "none",
+    "interval": 1
+   },
+   "tags": [],
+   "notes": "",
+   "allDay": true
+  }
+ ],
+ "goals": [
+  {
+   "id": "g1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Run a half marathon",
+   "why": "Feel strong",
+   "area": "sport",
+   "status": "active",
+   "mode": "milestones",
+   "pinned": true,
+   "targetDate": "2027-04-12",
+   "notes": "",
+   "coverId": null,
+   "focus": [
+    50,
+    50
+   ]
+  },
+  {
+   "id": "g2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Japan in spring",
+   "why": "",
+   "area": "travel",
+   "status": "active",
+   "mode": "linked",
+   "pocketId": "pk1",
+   "target": 3000,
+   "pinned": true,
+   "targetDate": "2027-03-30",
+   "notes": "",
+   "coverId": null,
+   "focus": [
+    50,
+    50
+   ]
+  },
+  {
+   "id": "g3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Read 20 books",
+   "why": "",
+   "area": "personal",
+   "status": "active",
+   "mode": "numeric",
+   "current": 14,
+   "target": 20,
+   "startValue": 0,
+   "unit": "books",
+   "pinned": true,
+   "targetDate": "2026-12-31",
+   "notes": "",
+   "coverId": null,
+   "focus": [
+    50,
+    50
+   ]
+  }
+ ],
+ "milestones": [
+  {
+   "id": "m1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "goalId": "g1",
+   "title": "Run 10 km",
+   "done": true,
+   "order": 0
+  },
+  {
+   "id": "m2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "goalId": "g1",
+   "title": "Run 15 km",
+   "done": false,
+   "order": 1
+  },
+  {
+   "id": "m3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "goalId": "g1",
+   "title": "Sign up",
+   "done": true,
+   "order": 2
+  }
+ ],
+ "projects": [
+  {
+   "id": "p1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Portfolio website",
+   "description": "",
+   "colour": "#2F6FDE",
+   "deadline": "2026-12-20",
+   "links": [],
+   "goalId": "",
+   "status": "active",
+   "coverId": null
+  },
+  {
+   "id": "p2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Thesis reading list",
+   "description": "",
+   "colour": "#2B8A3E",
+   "deadline": null,
+   "links": [],
+   "goalId": "",
+   "status": "active",
+   "coverId": null
+  }
+ ],
+ "items": [
+  {
+   "id": "i1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "projectId": "p1",
+   "column": "done",
+   "title": "Pick a template",
+   "order": 0
+  },
+  {
+   "id": "i2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "projectId": "p1",
+   "column": "doing",
+   "title": "Write the about page",
+   "order": 1
+  },
+  {
+   "id": "i3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "projectId": "p1",
+   "column": "idea",
+   "title": "Add a contact form",
+   "order": 2
+  },
+  {
+   "id": "i4",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "projectId": "p2",
+   "column": "idea",
+   "title": "Find 10 papers",
+   "order": 0
+  }
+ ],
+ "places": [
+  {
+   "id": "pl1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "name": "Kyoto",
+   "city": "Kyoto",
+   "country": "Japan",
+   "lat": 35.0116,
+   "lng": 135.7681,
+   "status": "planned",
+   "bestMonths": [
+    3,
+    4,
+    11
+   ],
+   "idealDays": 6,
+   "budget": 2500,
+   "priority": "high",
+   "notes": "",
+   "links": [],
+   "visitedOn": null,
+   "rating": null,
+   "coverId": null
+  },
+  {
+   "id": "pl2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "name": "Lisbon",
+   "city": "Lisbon",
+   "country": "Portugal",
+   "lat": 38.7223,
+   "lng": -9.1393,
+   "status": "wishlist",
+   "bestMonths": [
+    5,
+    6,
+    9
+   ],
+   "idealDays": 4,
+   "budget": 600,
+   "priority": "normal",
+   "notes": "",
+   "links": [],
+   "visitedOn": null,
+   "rating": null,
+   "coverId": null
+  },
+  {
+   "id": "pl3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "name": "Bruges",
+   "city": "Bruges",
+   "country": "Belgium",
+   "lat": 51.2093,
+   "lng": 3.2247,
+   "status": "visited",
+   "bestMonths": [],
+   "idealDays": 2,
+   "budget": null,
+   "priority": "normal",
+   "notes": "",
+   "links": [],
+   "visitedOn": "2026-08-14",
+   "rating": 4,
+   "coverId": null
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Dinner with Sam",
+   "start": "2026-12-05",
+   "end": "2026-12-05",
+   "allDay": false,
+   "startTime": "19:30",
+   "endTime": "21:30",
+   "kind": "personal",
+   "notes": "",
+   "placeId": null,
+   "goalId": "",
+   "projectId": ""
+  },
+  {
+   "id": "e2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Brussels weekend",
+   "start": "2026-12-19",
+   "end": "2026-12-20",
+   "allDay": true,
+   "startTime": null,
+   "endTime": null,
+   "kind": "trip",
+   "notes": "",
+   "placeId": null,
+   "goalId": "",
+   "projectId": ""
+  },
+  {
+   "id": "e3",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "title": "Statistics exam",
+   "start": "2026-12-15",
+   "end": "2026-12-15",
+   "allDay": false,
+   "startTime": "09:00",
+   "endTime": "12:00",
+   "kind": "exam",
+   "notes": "",
+   "placeId": null,
+   "goalId": "",
+   "projectId": ""
+  }
+ ],
+ "blocked": [],
+ "income": [
+  {
+   "id": "in1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "date": "2026-12-15",
+   "source": "Design studio",
+   "description": "Logo work",
+   "amount": 850,
+   "kind": "invoice",
+   "status": "expected",
+   "invoiceNumber": "2026-014"
+  },
+  {
+   "id": "in2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "date": "2026-12-01",
+   "source": "Café",
+   "description": "November shifts",
+   "amount": 430,
+   "kind": "payslip",
+   "status": "expected",
+   "invoiceNumber": ""
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "text": "Groceries:\n– oat milk\n– coffee\n– lemons",
+   "tint": "pink"
+  },
+  {
+   "id": "n2",
+   "createdAt": "2026-12-01T09:00:00.000Z",
+   "updatedAt": "2026-12-01T09:00:00.000Z",
+   "deletedAt": null,
+   "text": "Ideas for the holidays: ski day, Christmas market in Aachen",
+   "tint": "green"
+  }
+ ],
+ "images": [],
+ "purged": {}
+}

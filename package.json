@@ -1,0 +1,15 @@
+{
+  "name": "atlas",
+  "private": true,
+  "description": "Dev tools only. The app itself needs nothing from npm.",
+  "scripts": {
+    "test": "node tools/dev/test.js && node --test tests/sql/*.test.js",
+    "serve": "node tools/dev/serve.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.14",
+    "fullcalendar": "^7.1.5",
+    "leaflet": "^1.9.4",
+    "temporal-polyfill": "^1.0.9"
+  }
+}

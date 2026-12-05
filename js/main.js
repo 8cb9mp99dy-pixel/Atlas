@@ -1,11 +1,510 @@
-import { startRouter } from './modules/router.js';
-import { applyTheme, watchSystemTheme } from './modules/theme.js';
-import { show, wireEvents } from './modules/shell.js';
+// Atlas: one page. The board is always there; a detail (Money, a goal, the calendar…) slides over
+// it from the address (#/goal/abc), so the back button and links work. Everything on screen is
+// drawn from the document (store.js) and redrawn when it changes; a redraw keeps the field you are
+// typing in, its text and cursor, and the scroll of the panel.
+import { $, html, icon } from './modules/dom.js';
+import * as store from './modules/store.js';
+import { parseHash, go } from './modules/router.js';
+import { applyTheme, watchSystemTheme, getThemePref, setThemePref } from './modules/theme.js';
+import { startSync, onState, state as syncState, takePairingFromHash, syncNow } from './modules/sync.js';
+import { onSources, source, refreshSources } from './modules/sources.js';
+import { onImages, thumbUrl, retryUploads } from './modules/images.js';
+import { setHidden } from './modules/money.js';
+import { ymd, parseCapture } from './modules/dates.js';
+const today = () => ymd(new Date());
+import { actions, act, applyEdit, toast, removeWithUndo } from './modules/ui.js';
+import { PINS, notePin, NOTE_TINTS } from './pins/pins.js';
+import { placePins, pinFrame, wireBoard, boardHeight, isDragging } from './modules/board.js';
+import { drawMap } from './modules/map.js';
+import { seed } from './modules/seed.js';
+import { completeReminder, addReminderFromText, remindersPanel } from './views/reminders.js';
+import { moneyPanel } from './views/money.js';
+import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
+import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
+import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
+import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
+import { settingsPanel } from './views/settings.js';
+import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
+import { VERSION } from './modules/version.js';
 
+const board = $('#board');
+const panelRoot = $('#panel-root');
+let route = parseHash(location.hash);
+let layout = {};
+
+/* ---------- What every part draws from ---------- */
+function ctx() {
+  const doc = store.getDoc();
+  return { doc, now: new Date(), td: today(), settings: doc.settings, src: source, thumb: thumbUrl };
+}
+
+/* ---------- Keeping the field you are in across a redraw ---------- */
+const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
+const SCROLLERS = '.panel-body, .pin-body, .kcards';
+const safe = (fn) => { try { return fn(); } catch { return null; } };
+function keyOf(el) {
+  if (!el || el === document.body) return null;
+  for (const a of KEY_ATTRS) if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
+  const f = el.closest('form[data-form]');
+  if (f && el.name) return `form[data-form="${f.dataset.form}"]${f.dataset.col ? `[data-col="${f.dataset.col}"]` : ''} [name="${el.name}"]`;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  if (el.dataset.act) return `[data-act="${el.dataset.act}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}${el.dataset.value ? `[data-value="${CSS.escape(el.dataset.value)}"]` : ''}`;
+  return null;
+}
+function scrollKey(e) { const p = e.closest('[data-pin]'); return `${p ? p.dataset.pin : 'panel'}|${e.className}|${e.closest('[data-col]')?.dataset.col || ''}`; }
+function remember(root) {
+  const scrolls = [...root.querySelectorAll(SCROLLERS)].map((e) => [scrollKey(e), e.scrollTop]);
+  const a = document.activeElement;
+  if (!a || !root.contains(a)) return { scrolls };
+  const typing = a.matches('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea');
+  return {
+    scrolls, key: keyOf(a), typing,
+    value: typing ? a.value : null,
+    start: typing ? safe(() => a.selectionStart) : null,
+    end: typing ? safe(() => a.selectionEnd) : null,
+    scrollTop: a.scrollTop,
+  };
+}
+function restore(root, m) {
+  const all = [...root.querySelectorAll(SCROLLERS)];
+  for (const [k, top] of m.scrolls) { const e = all.find((x) => scrollKey(x) === k); if (e) e.scrollTop = top; }
+  if (!m.key) return;
+  const el = safe(() => root.querySelector(m.key));
+  if (!el || el === document.activeElement) return;
+  el.focus({ preventScroll: true });
+  if (m.typing) {
+    if (el.value !== m.value) el.value = m.value;
+    if (m.start != null) safe(() => el.setSelectionRange(m.start, m.end));
+    el.scrollTop = m.scrollTop;
+  }
+}
+/** Replaces root's content, carrying [data-keep] elements (maps, the calendar) across. */
+function patch(root, markup) {
+  const keep = new Map([...root.querySelectorAll('[data-keep]')].map((e) => [e.dataset.keep, e]));
+  const m = remember(root);
+  root.innerHTML = markup;
+  for (const e of root.querySelectorAll('[data-keep]')) {
+    const old = keep.get(e.dataset.keep);
+    if (old) { old.className = e.className; e.replaceWith(old); }
+  }
+  restore(root, m);
+}
+
+/* ---------- The board ---------- */
+function visiblePins(doc) {
+  const hidden = new Set(doc.layout.hidden || []);
+  return [...PINS.filter((p) => !hidden.has(p.id)), ...store.list('notes').map(notePin)];
+}
+function renderBoard(c) {
+  const pins = visiblePins(c.doc);
+  layout = placePins(pins.map((p) => p.id), c.doc.layout.pins);
+  board.style.setProperty('--board-h', `${boardHeight(layout)}px`);
+  const seen = new Set();
+  const order = Object.entries(layout).sort(([, a], [, b]) => a.y - b.y || a.x - b.x).map(([id]) => id);
+  for (const p of pins) {
+    seen.add(p.id);
+    let markup;
+    try {
+      markup = String(pinFrame({ ...p, body: p.body(c), tools: p.tools ? p.tools(c) : '', pos: layout[p.id], z: layout[p.id].z || 1 }));
+    } catch (e) {
+      console.error(e);
+      markup = String(pinFrame({ ...p, body: html`<p class="warn small">This pin couldn't be drawn: ${e.message}</p>`, tools: '', pos: layout[p.id] }));
+    }
+    const el = board.querySelector(`[data-pin="${CSS.escape(p.id)}"]`);
+    const ord = String(order.indexOf(p.id));
+    if (el && el._html === markup) { el.style.order = ord; continue; }
+    if (el && isDragging() && (el.classList.contains('is-moving') || el.classList.contains('is-sizing'))) continue;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = markup;
+    const next = tmp.firstElementChild;
+    next._html = markup;
+    next.style.order = ord;
+    if (el) {
+      const m = remember(el);
+      const keep = el.querySelector('[data-keep]');
+      const slot = next.querySelector('[data-keep]');
+      if (keep && slot && keep.dataset.keep === slot.dataset.keep) slot.replaceWith(keep);
+      el.replaceWith(next);
+      restore(next, m);
+    } else board.append(next);
+  }
+  for (const el of board.querySelectorAll('[data-pin]')) if (!seen.has(el.dataset.pin)) el.remove();
+  const mini = board.querySelector('[data-mini-map]');
+  if (mini) {
+    const key = JSON.stringify(store.list('places').map((p) => [p.id, p.lat, p.lng, p.status])) + document.documentElement.dataset.theme;
+    if (mini._key !== key) {
+      mini._key = key;
+      drawMap(mini, store.list('places'), { small: true, onPick: (p) => go('place', [p.id]) })
+        .catch(() => { mini._key = ''; mini.innerHTML = '<p class="muted small map-off">The map needs a connection.</p>'; });
+    }
+  }
+}
+
+/* ---------- The panel over the board ---------- */
+const PANELS = {
+  money: (c) => moneyPanel(c),
+  reminders: (c, r) => remindersPanel(c, r.params, r.query),
+  goals: (c) => goalsPanel(c),
+  goal: (c, r) => goalPanel(c, r.params[0]),
+  projects: (c) => projectsPanel(c),
+  project: (c, r) => projectPanel(c, r.params[0]),
+  places: (c) => placesPanel(c),
+  place: (c, r) => placePanel(c, r.params[0], r.query),
+  calendar: (c, r) => calendarPanel(c, r.params),
+  settings: (c, r) => settingsPanel(c, r.params),
+};
+let panelKey = null;
+function renderPanel(c) {
+  const fn = PANELS[route.name];
+  if (!fn) {
+    if (panelKey) {
+      panelRoot.innerHTML = ''; panelKey = null;
+      document.body.classList.remove('has-panel');
+      mountCalendar(panelRoot, c);
+    }
+    return;
+  }
+  const key = `${route.name}/${route.params[0] || ''}`;
+  const opening = panelKey !== key;
+  let markup;
+  try { markup = String(fn(c, route)); } catch (e) {
+    console.error(e);
+    markup = `<div class="panel-backdrop" data-act="close-panel"></div><section class="panel" role="dialog" aria-label="Error"><p class="warn" style="padding:24px">Something went wrong here: ${String(e.message).replace(/</g, '&lt;')}</p></section>`;
+  }
+  if (opening) {
+    const wasOpen = !!panelKey;
+    panelRoot.innerHTML = markup;
+    panelKey = key;
+    document.body.classList.add('has-panel');
+    const panel = panelRoot.querySelector('.panel');
+    if (!wasOpen && panel) { panel.classList.add('is-entering'); requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.remove('is-entering'))); }
+    if (!panelRoot.contains(document.activeElement)) panelRoot.querySelector('.panel-head [data-act="close-panel"]')?.focus({ preventScroll: true });
+  } else patch(panelRoot, markup);
+  mountCalendar(panelRoot, c);
+  if (route.name === 'places') mountPlacesMap(panelRoot);
+}
+
+/* ---------- The top bar ---------- */
+const CAPTURE_TYPES = [['reminder', 'Reminder', 'bell'], ['event', 'Event', 'calendar'], ['note', 'Note', 'pencil'], ['goal', 'Goal', 'target'], ['project', 'Project', 'folder-kanban'], ['place', 'Place', 'map-pin'], ['income', 'Expected income', 'wallet']];
+const PLACEHOLDER = { reminder: 'Add a reminder: call Tom tomorrow 6pm', event: 'Add an event: dinner with Sam friday 20:00', note: 'Write a note for the board', goal: 'Name a goal', project: 'Name a project', place: 'Search a place to visit', income: 'Expected income: client 1200' };
+const topUi = { type: 'reminder' };
+function greeting(h) { return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+const SYNC_LABEL = { idle: 'Not synced yet', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline: saved on this device', error: 'Sync problem' };
+function renderTop(c) {
+  const hidden = c.settings.hideAmounts;
+  const markup = String(html`<div class="brand"><img src="assets/icons/icon-48.png" alt="" width="28" height="28"><b>Atlas</b><span class="hello">${greeting(c.now.getHours())}</span></div>
+    <form class="capture" data-form="capture" role="search" aria-label="Quick add">
+      <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
+      <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done">
+    </form>
+    <div class="top-actions">
+      <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
+      <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
+      <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
+      <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
+      <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
+      <a class="icon-btn" href="#/settings" title="Settings (G S)" aria-label="Settings">${icon('settings')}</a>
+    </div>`);
+  const top = $('#topbar');
+  if (top._html !== markup) { top._html = markup; patch(top, markup); }
+  syncDot();
+}
+/** Only the dot changes with the sync state, so the bar never flickers every few seconds. */
+function syncDot() {
+  const b = document.querySelector('.sync-dot');
+  if (!b) return;
+  const st = syncState.status;
+  b.className = `icon-btn sync-dot st-${st}`;
+  b.title = `${SYNC_LABEL[st]}${syncState.error ? `: ${syncState.error}` : ''}`;
+  b.setAttribute('aria-label', SYNC_LABEL[st]);
+  const href = `assets/icons.svg#i-${st === 'offline' || st === 'error' ? 'cloud-off' : 'cloud'}`;
+  const use = b.querySelector('use');
+  if (use && use.getAttribute('href') !== href) use.setAttribute('href', href);
+}
+
+/* ---------- One redraw ---------- */
+let pending = false;
+let pointerDown = false;
+let waitingForPointer = false;
+function applyLook(s) {
+  const root = document.documentElement;
+  root.style.setProperty('--base', `${s.fontSize || 16}px`);
+  if (s.accent) root.style.setProperty('--accent', s.accent); else root.style.removeProperty('--accent');
+  document.body.dataset.board = s.board || 'cork';
+  if (s.theme && s.theme !== getThemePref()) setThemePref(s.theme);
+  setHidden(!!s.hideAmounts);
+}
+function render() {
+  pending = false;
+  const c = ctx();
+  applyLook(c.settings);
+  renderTop(c);
+  renderBoard(c);
+  renderPanel(c);
+}
+function scheduleRender() {
+  if (pending) return;
+  // A redraw waits for the tap or click in progress, so the button you pressed is still there.
+  if (pointerDown) { waitingForPointer = true; return; }
+  pending = true;
+  requestAnimationFrame(render);
+}
+document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+const released = () => {
+  pointerDown = false;
+  if (waitingForPointer) { waitingForPointer = false; setTimeout(scheduleRender, 0); }
+};
+document.addEventListener('pointerup', released, true);
+document.addEventListener('pointercancel', released, true);
+document.addEventListener('atlas:redraw', scheduleRender);
+
+/* ---------- Making things ---------- */
+function newNote(text = '') {
+  const tint = NOTE_TINTS[store.list('notes').length % NOTE_TINTS.length];
+  const n = store.add('notes', { text, tint });
+  if (route.name !== 'home') go('home');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const t = board.querySelector(`[data-edit="notes:${n.id}:text"]`);
+    t?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    t?.focus({ preventScroll: true });
+  }));
+  return n;
+}
+const dmy = (d) => d.split('-').reverse().join('/');
+const addHour = (t) => { const [h, m] = t.split(':').map(Number); return `${String(Math.min(23, h + 1)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
+function capture(type, text) {
+  const q = String(text || '').trim();
+  if (!q && type !== 'note') return;
+  if (type === 'reminder') {
+    const r = addReminderFromText(q);
+    if (r) toast(`Reminder added${r.due ? ` for ${dmy(r.due)}${r.time ? ` ${r.time}` : ''}` : ''}`, { undo: () => store.purge('reminders', r.id) });
+  } else if (type === 'event') {
+    const p = parseCapture(q);
+    const e = newEvent(p.date || today(), { title: p.title || q, allDay: !p.time, startTime: p.time, endTime: p.time ? addHour(p.time) : null });
+    toast(`Event added on ${dmy(e.start)}${e.startTime ? ` ${e.startTime}` : ''}`, { undo: () => store.purge('events', e.id) });
+  } else if (type === 'note') newNote(q);
+  else if (type === 'goal') newGoal(q);
+  else if (type === 'project') newProject(q);
+  else if (type === 'place') { placesUi.search = q; onPlaceSearch(q); go('places'); }
+  else if (type === 'income') {
+    const amount = /(\d[\d.,]*)/.exec(q);
+    const src = q.replace(/€?\s*\d[\d.,]*\s*€?/, ' ').replace(/\s+/g, ' ').replace(/[,:·-]\s*$/, '').trim();
+    const value = amount ? Number(amount[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) : null;
+    const r = store.add('income', { date: today(), source: src, description: '', amount: value, kind: 'invoice', status: 'expected', invoiceNumber: '' });
+    go('money');
+    toast('Expected income added', { undo: () => store.purge('income', r.id) });
+  }
+}
+configurePalette({ capture, newNote: () => newNote() });
+
+/* ---------- Actions used across the page ---------- */
+act('close-panel', () => { if (route.name !== 'home') go('home'); });
+act('nav', (el) => go(el.dataset.value));
+act('toggle-reminder', (el) => completeReminder(el.dataset.id));
+act('refresh-sources', () => refreshSources());
+act('new-note', () => newNote());
+act('note-tint', (el) => {
+  const n = store.get('notes', el.dataset.id);
+  store.update('notes', n.id, { tint: NOTE_TINTS[(NOTE_TINTS.indexOf(n.tint) + 1) % NOTE_TINTS.length] });
+});
+act('note-delete', (el) => removeWithUndo('notes', el.dataset.id, 'Note removed'));
+act('toggle-amounts', () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }));
+act('cap-type', (el) => { topUi.type = el.dataset.value; $('#topbar')._html = ''; requestAnimationFrame(() => $('[data-capture]')?.focus()); });
+document.addEventListener('atlas:act', (e) => { actions[e.detail]?.(document.body); scheduleRender(); });
+document.addEventListener('atlas:capture', (e) => { topUi.type = e.detail; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); });
+
+/* ---------- Events: one listener each for the whole page ---------- */
+const VALUE_ACT = (el) => el.matches('select, input[type=color], input[type=range], input[type=text], input[type=number], input[type=date]');
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || VALUE_ACT(el)) return;
+  const fn = actions[el.dataset.act];
+  if (!fn) return;
+  if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
+  Promise.resolve().then(() => fn(el, e)).catch((err) => toast(err.message || String(err))).finally(scheduleRender);
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.matches('[data-act]') && VALUE_ACT(el)) { actions[el.dataset.act]?.(el, e); scheduleRender(); return; }
+  if (el.matches('[data-edit]')) { applyEdit(el); return; }
+  if (el.matches('[data-link]')) {
+    const [pid, i, key] = el.dataset.link.split(':');
+    const p = store.get('projects', pid);
+    const links = (p.links || []).map((l) => ({ ...l }));
+    links[+i] = { ...links[+i], [key]: el.value.trim() };
+    store.update('projects', pid, { links });
+  }
+});
+// Notes save while you type (a moment after you stop); every other field on change.
+const typingTimers = new Map();
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.matches('textarea[data-edit^="notes:"]')) {
+    clearTimeout(typingTimers.get(el.dataset.edit));
+    typingTimers.set(el.dataset.edit, setTimeout(() => { if (el.isConnected) applyEdit(el); }, 700));
+  } else if (el.matches('input[type=range][data-edit]')) applyEdit(el);
+  else if (el.matches('[data-place-search]')) { onPlaceSearch(el.value); scheduleRender(); }
+  else if (el.matches('input[data-filter]')) { placesUi[el.dataset.filter] = el.value; scheduleRender(); }
+});
+document.addEventListener('keydown', (e) => {
+  // Enter in a one-line field saves it at once.
+  if (e.key === 'Enter' && e.target.matches('input[data-edit]')) { e.preventDefault(); applyEdit(e.target); }
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const input = f.querySelector('[name="q"]');
+  const v = input ? input.value.trim() : '';
+  const kind = f.dataset.form;
+  if (kind === 'capture') { capture(topUi.type, v); input.value = ''; }
+  else if (kind === 'quick-reminder') {
+    if (!v) return;
+    const r = addReminderFromText(v);
+    if (r) toast(`Added: ${r.title}${r.due ? ` · ${dmy(r.due)}` : ''}`, { undo: () => store.purge('reminders', r.id) });
+    input.value = '';
+  } else if (kind === 'milestone') actions['ms-add']?.(f);
+  else if (kind === 'card') {
+    if (!v) return;
+    const max = Math.max(0, ...store.list('items').filter((i) => i.projectId === f.dataset.id).map((i) => i.order ?? 0));
+    store.add('items', { projectId: f.dataset.id, column: f.dataset.col, title: v, due: null, order: max + 1 });
+    input.value = '';
+  }
+  scheduleRender();
+});
+
+/* ---------- Drag to reorder (lists) and between columns (project board) ---------- */
+let dragged = null;
+document.addEventListener('dragstart', (e) => {
+  const card = e.target.closest?.('[data-card]');
+  const row = e.target.closest?.('[data-sortable] > [data-id]');
+  if (card) dragged = { type: 'card', id: card.dataset.card, el: card };
+  else if (row) dragged = { type: 'row', id: row.dataset.id, el: row, list: row.parentElement };
+  else return;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragged.id);
+  requestAnimationFrame(() => dragged?.el.classList.add('is-dragged'));
+});
+function beforeOf(container, y, sel) {
+  return [...container.querySelectorAll(sel)].filter((x) => x !== dragged.el).find((x) => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; }) || null;
+}
+document.addEventListener('dragover', (e) => {
+  if (!dragged) return;
+  if (dragged.type === 'card') {
+    const col = e.target.closest('.kcol');
+    if (!col) return;
+    e.preventDefault();
+    document.querySelectorAll('.kcol.drop').forEach((x) => x !== col && x.classList.remove('drop'));
+    col.classList.add('drop');
+  } else if (e.target.closest('[data-sortable]') === dragged.list) {
+    e.preventDefault();
+    const before = beforeOf(dragged.list, e.clientY, ':scope > [data-id]');
+    if (before) dragged.list.insertBefore(dragged.el, before); else dragged.list.append(dragged.el);
+  }
+});
+document.addEventListener('drop', (e) => {
+  if (!dragged) return;
+  e.preventDefault();
+  if (dragged.type === 'card') {
+    const col = e.target.closest('.kcol');
+    if (col) { const before = beforeOf(col, e.clientY, '[data-card]'); dropCard(dragged.id, col.dataset.col, before ? before.dataset.card : null); }
+  } else store.reorder(dragged.list.dataset.sortable, [...dragged.list.querySelectorAll(':scope > [data-id]')].map((x) => x.dataset.id));
+});
+document.addEventListener('dragend', () => {
+  document.querySelectorAll('.kcol.drop').forEach((x) => x.classList.remove('drop'));
+  dragged?.el.classList.remove('is-dragged');
+  dragged = null;
+  scheduleRender();
+});
+
+/* ---------- Keyboard ---------- */
+let gPressed = 0;
+const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings' };
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
+  if (e.key === 'Escape') {
+    if (paletteOpen()) { closePalette(); return; }
+    if ($('#modal-root').firstElementChild) return;
+    if (e.target.matches('[data-capture], [data-place-search]') && e.target.value) { e.target.value = ''; return; }
+    if (route.name !== 'home') { e.preventDefault(); go('home'); }
+    return;
+  }
+  const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (typing || e.metaKey || e.ctrlKey || e.altKey || paletteOpen()) return;
+  if (gPressed && Date.now() - gPressed < 1200 && GO[e.key]) { e.preventDefault(); gPressed = 0; go(GO[e.key]); return; }
+  gPressed = 0;
+  if (e.key === 'g') gPressed = Date.now();
+  else if (e.key === '/') { e.preventDefault(); openPalette(); }
+  else if (e.key === 'n') { e.preventDefault(); topUi.type = 'reminder'; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); }
+  else if (e.key === 'N') { e.preventDefault(); newNote(); }
+});
+
+/* ---------- Routes ---------- */
+function onRoute() {
+  const prev = route;
+  route = parseHash(location.hash);
+  if (route.name === 'note') {
+    const id = route.params[0];
+    history.replaceState(null, '', '#/');
+    route = parseHash('#/');
+    render();
+    const t = board.querySelector(`[data-edit="notes:${CSS.escape(id || '')}:text"]`);
+    t?.scrollIntoView({ block: 'center' });
+    t?.focus({ preventScroll: true });
+    return;
+  }
+  render();
+  if (prev.name !== 'home' && route.name === 'home') {
+    const pin = { goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
+    board.querySelector(`[data-pin="${pin}"] .pin-grip`)?.focus({ preventScroll: true });
+  }
+}
+
+/* ---------- Start ---------- */
 applyTheme();
 watchSystemTheme();
-wireEvents();
-startRouter((route) => {
-  show(route);
-  document.getElementById('main').focus({ preventScroll: true });
+const paired = takePairingFromHash();
+seed();
+route = parseHash(location.hash);
+wireBoard(board, (id) => layout[id]);
+store.subscribe(scheduleRender);
+onSources(scheduleRender);
+onImages(scheduleRender);
+onState(syncDot);
+window.addEventListener('hashchange', onRoute);
+render();
+startSync();
+if (paired) toast('This device is now connected to your Atlas. Bringing your things over…');
+refreshSources();
+let srcTimer = null;
+function scheduleSources() {
+  clearTimeout(srcTimer);
+  srcTimer = setTimeout(() => { if (document.visibilityState === 'visible') refreshSources(); scheduleSources(); }, (store.getDoc().settings.refreshMinutes || 15) * 60000);
+}
+scheduleSources();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const s = source('trackr');
+  if (Date.now() - Date.parse(s.fetchedAt || s.triedAt || 0) > 5 * 60000) refreshSources();
+  retryUploads();
+  scheduleRender();
 });
+// Every minute: the day can change, and "3 min ago" moves on.
+setInterval(() => { if (document.visibilityState === 'visible') scheduleRender(); }, 60000);
+
+// Offline app: the service worker keeps the page; a new version asks before it reloads.
+if ('serviceWorker' in navigator && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) {
+          toast('A new version of Atlas is ready.', { undo: () => w.postMessage('skip'), undoLabel: 'Reload', undoIcon: 'refresh-cw', ms: 60000 });
+        }
+      });
+    });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+window.__atlas = { version: VERSION, render, store, syncNow };

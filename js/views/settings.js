@@ -1,0 +1,190 @@
+// Settings: look, pins, devices (pairing link), connections, calendar feed, exam weeks, event
+// colours, data (export, import, Trash), about.
+import { html, raw, icon } from '../modules/dom.js';
+import * as store from '../modules/store.js';
+import { COLLECTIONS } from '../modules/merge.js';
+import { panelShell, field, select, chip, act, toast, confirmBox } from '../modules/ui.js';
+import { setThemePref, getThemePref } from '../modules/theme.js';
+import { pairingLink, state as syncState, syncNow, rpc, getSecret, makeSecret } from '../modules/sync.js';
+import { SOURCES, source, refreshSources, ago, loading } from '../modules/sources.js';
+import { SUPABASE_URL, APPS } from '../modules/config.js';
+import { fmtDate } from '../modules/dates.js';
+import { KINDS } from './calendar.js';
+import { PINS } from '../pins/pins.js';
+import { deleteImageForGood } from '../modules/images.js';
+import { VERSION } from '../modules/version.js';
+
+const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['feed', 'Calendar feed'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
+const ui = { section: 'look', showSecret: false };
+const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', projects: 'Project', items: 'Card', places: 'Place', events: 'Event', blocked: 'Blocked period', income: 'Income', notes: 'Note', images: 'Photo' };
+
+act('set-section', (el) => { ui.section = el.dataset.value; history.replaceState(null, '', `#/settings/${ui.section}`); });
+act('set-theme', (el) => { setThemePref(el.dataset.value); store.setSettings({ theme: el.dataset.value }); });
+act('set-board', (el) => store.setSettings({ board: el.dataset.value }));
+act('set-accent', (el) => store.setSettings({ accent: el.dataset.value }));
+act('pin-toggle', (el) => {
+  const hidden = new Set(store.getDoc().layout.hidden || []);
+  hidden.has(el.dataset.value) ? hidden.delete(el.dataset.value) : hidden.add(el.dataset.value);
+  store.setLayout({ hidden: [...hidden] });
+});
+act('layout-reset', async () => {
+  const before = store.getDoc().layout.pins;
+  store.setLayout({ pins: {} });
+  toast('Board layout reset', { undo: () => store.setLayout({ pins: before }) });
+});
+act('copy-pair', async () => {
+  try { await navigator.clipboard.writeText(pairingLink()); toast('Link copied. Open it on your other device (AirDrop it to yourself).'); } catch { ui.showSecret = true; }
+});
+act('show-pair', () => { ui.showSecret = !ui.showSecret; });
+act('test-sources', () => refreshSources());
+act('sync-now', () => syncNow());
+act('feed-make', async () => {
+  const token = makeSecret();
+  try {
+    await syncNow();
+    await rpc('atlas_set_ics_token', { secret: getSecret(), token });
+    store.setSettings({ icsToken: token });
+    toast('Calendar feed ready. Copy the link below.');
+  } catch (e) { toast(`Could not make the feed: ${e.message}`); }
+});
+act('feed-off', async () => {
+  if (!(await confirmBox('Turn the calendar feed off? Calendars subscribed to it stop updating.', 'Turn off'))) return;
+  try { await rpc('atlas_set_ics_token', { secret: getSecret(), token: null }); store.setSettings({ icsToken: null }); } catch (e) { toast(e.message); }
+});
+act('feed-copy', async () => {
+  try { await navigator.clipboard.writeText(feedUrl()); toast('Feed link copied'); } catch { toast('Select the link and copy it'); }
+});
+act('blocked-add', () => {
+  store.add('blocked', { label: 'Exam week', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) });
+});
+act('blocked-delete', (el) => { store.remove('blocked', el.dataset.id); toast('Removed', { undo: () => store.restore('blocked', el.dataset.id) }); });
+act('event-colour', (el) => store.setSettings({ eventColors: { ...store.getDoc().settings.eventColors, [el.dataset.kind]: el.value } }));
+act('export-json', () => {
+  const blob = new Blob([JSON.stringify(store.getDoc(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+act('import-json', () => {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'application/json,.json';
+  input.addEventListener('change', async () => {
+    const f = input.files[0]; if (!f) return;
+    try {
+      const incoming = JSON.parse(await f.text());
+      if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.reminders)) throw new Error('This is not an Atlas backup.');
+      if (!(await confirmBox('Import this backup? Records in it are added; newer versions of the same record win.', 'Import'))) return;
+      const { mergeDocs } = await import('../modules/merge.js');
+      const before = JSON.parse(JSON.stringify(store.getDoc()));
+      store.replaceDoc(mergeDocs(store.getDoc(), incoming), 'import');
+      toast('Backup imported', { undo: () => store.replaceDoc(before, 'import') });
+    } catch (e) { toast(`Import failed: ${e.message}`); }
+  });
+  input.click();
+});
+act('trash-restore', (el) => store.restore(el.dataset.coll, el.dataset.id));
+act('trash-purge', async (el) => {
+  store.purge(el.dataset.coll, el.dataset.id);
+  if (el.dataset.coll === 'images') deleteImageForGood(el.dataset.id);
+});
+act('trash-empty', async () => {
+  const all = trashRows();
+  if (!all.length) return;
+  if (!(await confirmBox(`Delete ${all.length} item${all.length > 1 ? 's' : ''} for good? This can't be undone.`, 'Empty Trash'))) return;
+  for (const r of all) { store.purge(r.coll, r.rec.id); if (r.coll === 'images') deleteImageForGood(r.rec.id); }
+});
+
+const feedUrl = () => `${SUPABASE_URL}/functions/v1/atlas-ics?token=${store.getDoc().settings.icsToken}`;
+function trashRows() {
+  const out = [];
+  for (const c of COLLECTIONS) for (const r of store.list(c, { withDeleted: true })) if (r.deletedAt) out.push({ coll: c, rec: r });
+  return out.sort((a, b) => b.rec.deletedAt.localeCompare(a.rec.deletedAt));
+}
+const ACCENTS = ['', '#E8590C', '#2F6FDE', '#2B8A3E', '#7048E8', '#C2255C'];
+
+export function settingsPanel(ctx, params) {
+  if (params[0] && SECTIONS.some(([k]) => k === params[0])) { ui.section = params[0]; params.length = 0; }
+  const s = ctx.settings;
+  const sec = ui.section;
+  let body;
+  if (sec === 'look') {
+    const pref = getThemePref();
+    body = html`<section class="block"><h4>Theme</h4><div class="segmented" role="group" aria-label="Theme">${[['system', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([k, t, i]) => html`<button type="button" data-act="set-theme" data-value="${k}" aria-pressed="${pref === k}">${icon(i)} ${t}</button>`)}</div></section>
+      <section class="block"><h4>Board</h4><div class="chips">${[['cork', 'Cork'], ['paper', 'Paper'], ['plain', 'Plain']].map(([k, t]) => chip(t, { on: s.board === k, act: 'set-board', value: k }))}</div></section>
+      <section class="block"><h4>Accent</h4><div class="colours">${ACCENTS.map((c) => html`<button type="button" class="swatch ${s.accent === c ? 'on' : ''}" style="background:${c || 'var(--text)'}" data-act="set-accent" data-value="${c}" aria-label="${c ? `Accent ${c}` : 'Ink (default)'}" aria-pressed="${s.accent === c}"></button>`)}</div></section>
+      <section class="block"><h4>Text size</h4><label>Size <input type="range" class="range" min="14" max="19" step="1" data-edit="settings::fontSize" data-type="number" value="${s.fontSize || 16}" aria-label="Text size"> <b class="num">${s.fontSize || 16} px</b></label></section>
+      <section class="block"><h4>Amounts</h4><label class="check-label"><input type="checkbox" data-edit="settings::hideAmounts" ${s.hideAmounts ? raw('checked') : ''}> Hide every amount (the eye in the top bar does the same)</label></section>
+      <section class="block"><h4>Dates</h4><p class="muted small">Weeks start on Monday · dates dd/mm/yyyy · 24-hour times · euros.</p></section>`;
+  } else if (sec === 'board') {
+    const hidden = new Set(ctx.doc.layout.hidden || []);
+    body = html`<section class="block"><h4>Pins on the board</h4><ul class="toggle-list">${PINS.map((p) => html`<li><label class="check-label"><input type="checkbox" data-act="pin-toggle" data-value="${p.id}" ${hidden.has(p.id) ? '' : raw('checked')}> ${p.title}</label></li>`)}</ul>
+      <p class="muted small">Notes are pins too: add one with + → Note, remove it with its bin.</p></section>
+      <section class="block"><h4>Layout</h4><p class="muted small">Drag a pin by its top to move it, by its bottom-right corner to resize it. With the keyboard: focus the grip, arrows move, Shift + arrows resize.</p>
+      <button type="button" class="btn" data-act="layout-reset">${icon('undo-2')} Reset the layout</button></section>
+      <section class="block"><h4>Follow-ups and projects</h4><div class="form-grid">
+        <label>Follow up with people after (days, when Racine has no rhythm) <input class="ghost w-s" type="number" min="7" max="365" data-edit="settings::followUpDays" data-type="number" value="${s.followUpDays}"></label>
+        <label>A project is stale after (days untouched) <input class="ghost w-s" type="number" min="3" max="90" data-edit="settings::staleDays" data-type="number" value="${s.staleDays}"></label>
+        <label>Refresh other apps every (minutes) <input class="ghost w-s" type="number" min="5" max="240" data-edit="settings::refreshMinutes" data-type="number" value="${s.refreshMinutes}"></label>
+      </div></section>`;
+  } else if (sec === 'devices') {
+    body = html`<section class="block"><h4>Your devices</h4>
+      <p>Atlas has no login. Your Mac, iPhone and iPad share one long secret code that only they know; the cloud keeps only a fingerprint of it.</p>
+      <ol class="steps"><li>On this device, copy the link below.</li><li>Send it to yourself (AirDrop, Notes, a message to yourself).</li><li>Open it on the other device: it joins this Atlas, and anything it had is merged in.</li></ol>
+      <div class="row"><button type="button" class="btn btn-primary" data-act="copy-pair">${icon('copy')} Copy the link for another device</button>
+        <button type="button" class="btn" data-act="show-pair">${ui.showSecret ? 'Hide' : 'Show'} the link</button></div>
+      ${ui.showSecret ? html`<input class="input mono" readonly value="${pairingLink()}" aria-label="Pairing link" onclick="this.select()">` : ''}
+      <p class="warn small">Anyone with this link can see and change your Atlas. Send it only to yourself.</p></section>
+      <section class="block"><h4>Sync</h4><p>Status: <b>${syncState.status}</b>${syncState.lastSyncAt ? ` · last ${ago(syncState.lastSyncAt)}` : ''}${syncState.error ? html` · <span class="warn">${syncState.error}</span>` : ''}</p>
+        <button type="button" class="btn" data-act="sync-now">${icon('refresh-cw')} Sync now</button></section>`;
+  } else if (sec === 'connections') {
+    body = html`<p class="muted small">Atlas reads Trackr, Racine and Hybrid from the server, never from this browser: their secret codes live only in Supabase, as function secrets you set once. Atlas never changes them.</p>
+      <ul class="conn-list">${SOURCES.map((x) => { const st = source(x.id); const label = { ok: 'Connected', stale: 'Last numbers kept', error: 'Error', 'not-configured': 'Not set up', 'not-connected': 'Not connected', never: 'Not tried yet' }[st.status] || st.status;
+        return html`<li class="conn"><div><b>${x.name}</b> <span class="badge ${st.status === 'ok' ? 'ok' : st.status === 'error' ? 'err' : ''}">${label}</span>
+          <p class="muted small">${x.what}${st.fetchedAt ? ` · last good ${ago(st.fetchedAt)}` : ''}</p>${st.error ? html`<p class="warn small">${st.error}</p>` : ''}</div>
+          ${APPS[x.id] ? html`<a class="btn small" href="${APPS[x.id]}" target="_blank" rel="noopener">Open ${x.name}</a>` : ''}</li>`; })}</ul>
+      <button type="button" class="btn btn-primary" data-act="test-sources" ${loading.now ? raw('disabled') : ''}>${icon('refresh-cw')} ${loading.now ? 'Testing…' : 'Test connections'}</button>
+      <details class="block"><summary>How to connect (once, 2 minutes)</summary>
+        <ol class="steps"><li>Open supabase.com → your Trackr project → Edge Functions → Secrets.</li>
+        <li>Add <code>TRACKR_SECRET</code> = the sync code you typed in Trackr's Settings → Supabase Sync.</li>
+        <li>Add <code>RACINE_SECRET</code> = the sync code from Racine's settings.</li>
+        <li>Come back here and press Test connections.</li></ol>
+        <p class="muted small">Hybrid: once its data is in the cloud, its reader is one new file in the function.</p></details>`;
+  } else if (sec === 'feed') {
+    const t = s.icsToken;
+    body = html`<p>Subscribe once and your Atlas events, trips, deadlines, dated reminders and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>
+      ${t ? html`<input class="input mono" readonly value="${feedUrl().replace(/^https:/, 'webcal:')}" aria-label="Calendar feed link" onclick="this.select()">
+        <div class="row"><button type="button" class="btn btn-primary" data-act="feed-copy">${icon('copy')} Copy the link</button>
+        <button type="button" class="btn" data-act="feed-make">${icon('refresh-cw')} New link (the old one stops)</button>
+        <button type="button" class="btn btn-danger" data-act="feed-off">Turn off</button></div>
+        <details class="block" open><summary>Add it to Apple Calendar</summary>
+          <p><b>Mac</b>: Calendar → File → New Calendar Subscription → paste the link → Subscribe → set "Auto-refresh" to every 15 minutes → OK.</p>
+          <p><b>iPhone / iPad</b>: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar → paste the link → Next → Save. (Or tap the webcal link in Safari.)</p></details>`
+      : html`<button type="button" class="btn btn-primary" data-act="feed-make">${icon('calendar')} Make my calendar feed</button>`}
+      <p class="muted small">The link is private: whoever has it can read your calendar (not change it). Make a new one any time.</p>`;
+  } else if (sec === 'blocked') {
+    const rows = store.list('blocked').sort((a, b) => a.start.localeCompare(b.start));
+    body = html`<p class="muted small">Exam weeks and other times you can't travel. "When could I go?" never suggests these, and the calendar shades them. Pre-filled with your 2026-27 exam and resit weeks: check them against your own timetable.</p>
+      <ul class="blocked-list">${rows.map((b) => html`<li>${field('blocked', b, 'label', { cls: 'grow', label: 'Label' })}${field('blocked', b, 'start', { type: 'date', label: 'From' })}<span>→</span>${field('blocked', b, 'end', { type: 'date', label: 'To' })}
+        <button type="button" class="icon-btn small" data-act="blocked-delete" data-id="${b.id}" aria-label="Remove">${icon('trash-2')}</button></li>`)}</ul>
+      <button type="button" class="btn" data-act="blocked-add">${icon('plus')} Add a period</button>
+      <section class="block"><h4>Event colours</h4><ul class="colour-list">${[...KINDS, ['reminder', 'Reminder']].map(([k, t]) => html`<li><label><input type="color" value="${(s.eventColors || {})[k] || '#868E96'}" data-act="event-colour" data-kind="${k}" aria-label="${t} colour"> ${t}</label></li>`)}</ul></section>`;
+  } else if (sec === 'data') {
+    const trash = trashRows();
+    body = html`<section class="block"><h4>Backup</h4><p class="muted small">Everything you typed in Atlas in one file (pictures stay in the cloud).</p>
+      <div class="row"><button type="button" class="btn" data-act="export-json">${icon('download')} Export everything (JSON)</button>
+      <button type="button" class="btn" data-act="import-json">${icon('upload')} Import a backup</button></div></section>
+      <section class="block"><div class="block-head"><h4>Trash <span class="muted">${trash.length}</span></h4>${trash.length ? html`<button type="button" class="btn small btn-danger" data-act="trash-empty">Empty Trash</button>` : ''}</div>
+        ${trash.length ? html`<ul class="trash-list">${trash.map(({ coll, rec }) => html`<li><span class="grow"><span class="muted small">${NAMES[coll]}</span> ${rec.title || rec.name || rec.label || rec.text?.slice(0, 50) || rec.description || rec.caption || '(untitled)'}</span>
+          <span class="muted small">deleted ${fmtDate(rec.deletedAt.slice(0, 10))}</span>
+          <button type="button" class="btn small" data-act="trash-restore" data-coll="${coll}" data-id="${rec.id}">Restore</button>
+          <button type="button" class="btn small btn-danger" data-act="trash-purge" data-coll="${coll}" data-id="${rec.id}">Delete for good</button></li>`)}</ul>` : html`<p class="muted small">The Trash is empty.</p>`}</section>`;
+  } else {
+    body = html`<p><b>Atlas</b> ${VERSION}</p><p class="muted small">Sync: ${syncState.status}${syncState.lastSyncAt ? ` · ${ago(syncState.lastSyncAt)}` : ''}</p>
+      <p class="muted small">Keyboard: ⌘K or / to search and create · n new reminder · g then h/m/r/o/p/l/c/s to jump · Esc to close.</p>
+      <p class="muted small">Maps © OpenStreetMap contributors, © CARTO. Icons: Lucide. Calendar: FullCalendar.</p>`;
+  }
+  const nav = html`<nav class="set-nav" aria-label="Settings sections">${SECTIONS.map(([k, t]) => html`<button type="button" class="${sec === k ? 'on' : ''}" aria-current="${sec === k ? 'page' : 'false'}" data-act="set-section" data-value="${k}">${t}</button>`)}</nav>`;
+  return panelShell({ title: 'Settings', body: html`<div class="settings">${nav}<div class="set-body">${body}</div></div>`, wide: true });
+}

@@ -1,21 +1,22 @@
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; font-size: var(--base); }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: var(--fs-m);
+  font-size: 1rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
-h1 { font-size: var(--fs-xl); font-weight: 700; }
-h2 { font-size: var(--fs-l); font-weight: 600; }
+h1 { font-size: 1.75rem; font-weight: 700; }
+h2 { font-size: 1.25rem; font-weight: 650; }
+h3, h4 { margin: 0; font-weight: 600; }
 p { margin: 0; }
 a { color: inherit; }
 
@@ -35,9 +36,9 @@ input, select, textarea { font-size: max(16px, 1em); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: var(--touch); padding: 0 16px;
+  min-height: var(--touch); padding: 0 14px;
   border: 1px solid var(--hairline); border-radius: var(--radius-s);
-  background: var(--card); cursor: pointer;
+  background: var(--card); cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
 }
 .btn:active { transform: scale(0.97); }
@@ -47,7 +48,7 @@ input, select, textarea { font-size: max(16px, 1em); }
   background: var(--card);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  padding: var(--pad);
+  padding: 20px;
 }
 
 .segmented {

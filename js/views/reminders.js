@@ -1,0 +1,91 @@
+// Reminders panel: Today, Upcoming, Overdue, No date, Done; filters; edit everything in place;
+// drag to reorder; repeating reminders make the next one when ticked.
+import { html, raw, icon } from '../modules/dom.js';
+import * as store from '../modules/store.js';
+import { reminderBuckets } from '../modules/select.js';
+import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
+import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo } from '../modules/ui.js';
+
+const VIEWS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['nodate', 'No date'], ['done', 'Done']];
+const ui = { view: 'today', tag: '', open: null };
+
+export function completeReminder(id) {
+  const r = store.get('reminders', id);
+  if (!r) return;
+  if (r.status === 'done') { store.update('reminders', id, { status: 'open', completedAt: null }); return; }
+  store.update('reminders', id, { status: 'done', completedAt: new Date().toISOString() });
+  let next = null;
+  if (r.recurrence && r.recurrence.freq && r.recurrence.freq !== 'none' && r.due) {
+    const { id: _i, createdAt, updatedAt, completedAt, status, ...rest } = r;
+    next = store.add('reminders', { ...rest, status: 'open', completedAt: null, due: nextOccurrence(r.due, r.recurrence) });
+  }
+  toast(`Done: ${r.title}${next ? ` · next on ${fmtRelDay(next.due)}` : ''}`, {
+    undo: () => { store.update('reminders', id, { status: 'open', completedAt: null }); if (next) store.purge('reminders', next.id); },
+  });
+}
+
+export function addReminderFromText(text, extra = {}) {
+  const p = parseCapture(text);
+  if (!p.title) return null;
+  return store.add('reminders', { title: p.title, due: p.date, time: p.time, allDay: !p.time, priority: 'normal', status: 'open', recurrence: { freq: 'none', interval: 1 }, tags: [], notes: '', ...extra });
+}
+
+act('rem-view', (el) => { ui.view = el.dataset.value; ui.open = null; });
+act('rem-tag', (el) => { ui.tag = ui.tag === el.dataset.value ? '' : el.dataset.value; });
+act('rem-open', (el) => { ui.open = ui.open === el.dataset.id ? null : el.dataset.id; });
+act('rem-delete', (el) => removeWithUndo('reminders', el.dataset.id, 'Reminder deleted'));
+act('rem-snooze', (el) => {
+  const r = store.get('reminders', el.dataset.id);
+  const td = ymd(new Date());
+  const due = ymd(addDays(parseYmd(r.due && r.due > td ? r.due : td), 1));
+  const was = r.due;
+  store.update('reminders', r.id, { due });
+  toast(`Snoozed to ${fmtRelDay(due)}`, { undo: () => store.update('reminders', r.id, { due: was }) });
+});
+act('rem-repeat', (el) => {
+  const r = store.get('reminders', el.dataset.id);
+  store.update('reminders', r.id, { recurrence: { ...(r.recurrence || {}), freq: el.value || 'none', interval: r.recurrence?.interval || 1 } });
+});
+
+export function remindersPanel(ctx, params, query) {
+  if (query.view) { ui.view = query.view; delete query.view; }
+  if (params[0] && ui.open !== params[0]) {
+    const r = store.get('reminders', params[0]);
+    if (r) { ui.open = r.id; ui.view = r.status === 'done' ? 'done' : !r.due ? 'nodate' : r.due < ctx.td ? 'overdue' : r.due === ctx.td ? 'today' : 'upcoming'; }
+    params.length = 0;
+  }
+  const b = reminderBuckets(ctx.doc, ctx.td);
+  const tags = [...new Set(store.list('reminders').flatMap((r) => r.tags || []))].sort();
+  let rows = b[ui.view] || [];
+  if (ui.tag) rows = rows.filter((r) => (r.tags || []).includes(ui.tag));
+  const projects = store.list('projects'); const goals = store.list('goals');
+  const body = html`
+    <div class="tabs" role="tablist">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" class="tab-btn ${ui.view === k ? 'on' : ''}" aria-selected="${ui.view === k}" data-act="rem-view" data-value="${k}">
+      ${t} <span class="count">${b[k].length}</span></button>`)}</div>
+    ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
+    <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
+      <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
+    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${ui.open === r.id ? 'is-open' : ''}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
+      <div class="rem-main">
+        <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
+        <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" ${r.status === 'done' ? raw('checked') : ''} aria-label="Done: ${r.title}"><span class="box"></span></label>
+        ${field('reminders', r, 'title', { cls: 'grow', label: 'Title' })}
+        ${field('reminders', r, 'due', { type: 'date', cls: 'date', label: 'Due date' })}
+        ${select('reminders', r, 'priority', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], { label: 'Priority' })}
+        <button type="button" class="icon-btn small" data-act="rem-snooze" data-id="${r.id}" title="Snooze 1 day" aria-label="Snooze one day">${icon('clock')}</button>
+        <button type="button" class="icon-btn small" data-act="rem-open" data-id="${r.id}" aria-expanded="${ui.open === r.id}" aria-label="More">${icon('ellipsis')}</button>
+        <button type="button" class="icon-btn small" data-act="rem-delete" data-id="${r.id}" aria-label="Delete">${icon('trash-2')}</button>
+      </div>
+      ${ui.open === r.id ? html`<div class="rem-more">
+        <label>Time ${field('reminders', r, 'time', { type: 'time', label: 'Time' })}</label>
+        <label>Repeats <select class="ghost sel" data-act="rem-repeat" data-id="${r.id}" aria-label="Repeats">
+          ${[['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']].map(([v, t]) => html`<option value="${v}" ${(r.recurrence?.freq || 'none') === v ? raw('selected') : ''}>${t}</option>`)}
+        </select></label>
+        <label>Tags ${field('reminders', r, 'tags', { type: 'tags', placeholder: 'uni, admin', label: 'Tags' })}</label>
+        <label>Project ${select('reminders', r, 'projectId', [['', '—'], ...projects.map((p) => [p.id, p.title])], { label: 'Project' })}</label>
+        <label>Goal ${select('reminders', r, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])], { label: 'Goal' })}</label>
+        <label class="full">Notes ${textarea('reminders', r, 'notes', { placeholder: 'Notes', rows: 2 })}</label>
+      </div>` : ''}
+    </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
+  return panelShell({ title: 'Reminders', sub: `${b.today.length} today · ${b.overdue.length} overdue · ${b.upcoming.length} upcoming`, body });
+}

@@ -3,6 +3,8 @@ import { runAll } from './harness.js';
 import './router.test.js';
 import './theme.test.js';
 import './dom.test.js';
+import './dates.test.js';
+import './logic.test.js';
 
 const results = await runAll();
 const failed = results.filter((r) => !r.ok);
