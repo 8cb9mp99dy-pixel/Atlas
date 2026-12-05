@@ -1,7 +1,7 @@
 // Hash router: #/, #/money, #/reminders/abc… The back button and deep links work because the
 // browser keeps the hash in its history; we only listen to hashchange.
 
-export const ROUTES = ['home', 'money', 'reminders', 'goals', 'goal', 'projects', 'project', 'places', 'place', 'calendar', 'settings', 'note'];
+export const ROUTES = ['home', 'money', 'reminders', 'goals', 'goal', 'projects', 'project', 'places', 'place', 'calendar', 'settings', 'note', 'news'];
 
 /** '#/places/123?view=map' → { name: 'places', params: ['123'], query: { view: 'map' } }. Unknown → home. */
 export function parseHash(hash) {

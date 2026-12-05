@@ -1,0 +1,64 @@
+{
+ "status": "ok",
+ "feed": {
+  "title": "BBC News - Test"
+ },
+ "items": [
+  {
+   "title": "Leaders meet to discuss a new climate plan",
+   "link": "https://example.org/news/0",
+   "pubDate": "2026-12-05 09:00:00",
+   "description": "<p>An invented summary for the test: leaders meet to discuss a new climate plan.</p>",
+   "thumbnail": "https://example.org/img/0.jpg"
+  },
+  {
+   "title": "Markets rise as inflation slows across Europe",
+   "link": "https://example.org/news/1",
+   "pubDate": "2026-12-05 08:00:00",
+   "description": "<p>An invented summary for the test: markets rise as inflation slows across europe.</p>",
+   "thumbnail": "https://example.org/img/1.jpg"
+  },
+  {
+   "title": "New battery design promises longer phone life",
+   "link": "https://example.org/news/2",
+   "pubDate": "2026-12-05 07:00:00",
+   "description": "<p>An invented summary for the test: new battery design promises longer phone life.</p>",
+   "thumbnail": ""
+  },
+  {
+   "title": "Rail strike ends after agreement on pay",
+   "link": "https://example.org/news/3",
+   "pubDate": "2026-12-05 06:00:00",
+   "description": "<p>An invented summary for the test: rail strike ends after agreement on pay.</p>",
+   "thumbnail": "https://example.org/img/3.jpg"
+  },
+  {
+   "title": "Central bank holds rates steady for a third month",
+   "link": "https://example.org/news/4",
+   "pubDate": "2026-12-05 05:00:00",
+   "description": "<p>An invented summary for the test: central bank holds rates steady for a third month.</p>",
+   "thumbnail": "https://example.org/img/4.jpg"
+  },
+  {
+   "title": "Scientists map the ocean floor in new detail",
+   "link": "https://example.org/news/5",
+   "pubDate": "2026-12-05 04:00:00",
+   "description": "<p>An invented summary for the test: scientists map the ocean floor in new detail.</p>",
+   "thumbnail": ""
+  },
+  {
+   "title": "Startup builds a quieter electric bike",
+   "link": "https://example.org/news/6",
+   "pubDate": "2026-12-05 03:00:00",
+   "description": "<p>An invented summary for the test: startup builds a quieter electric bike.</p>",
+   "thumbnail": "https://example.org/img/6.jpg"
+  },
+  {
+   "title": "Elections set for spring after coalition talks",
+   "link": "https://example.org/news/7",
+   "pubDate": "2026-12-05 02:00:00",
+   "description": "<p>An invented summary for the test: elections set for spring after coalition talks.</p>",
+   "thumbnail": "https://example.org/img/7.jpg"
+  }
+ ]
+}

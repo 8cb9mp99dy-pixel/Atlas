@@ -25,7 +25,7 @@ export function defaultDoc() {
       staleDays: 14,
       refreshMinutes: 15,
       eventColors: { trip: '#2F6FDE', deadline: '#D9480F', exam: '#7048E8', work: '#0C8599', personal: '#5C940D', custom: '#868E96' },
-      board: 'cork',
+      board: 'plain',
       seeded: false,
     },
     layout: { updatedAt: now, pins: {}, hidden: [] },

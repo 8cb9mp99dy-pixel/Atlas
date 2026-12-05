@@ -11,6 +11,8 @@ const ICONS = [
   'chevron-right', 'search', 'check', 'eye', 'eye-off', 'refresh-cw', 'trash-2',
   'undo-2', 'cloud', 'cloud-off', 'circle-alert', 'users', 'activity', 'map',
   'image', 'link', 'pencil', 'copy', 'download', 'upload', 'grip-vertical', 'clock',
+  'newspaper', 'external-link', 'sticky-note', 'trending-up', 'plane', 'cake', 'dumbbell',
+  'list-checks', 'globe', 'landmark', 'cpu',
 ];
 
 const dir = process.argv[2];

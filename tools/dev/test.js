@@ -12,9 +12,10 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'news'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
+const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 async function offline(context) {
@@ -26,6 +27,8 @@ async function offline(context) {
       if (fs.existsSync(file)) return route.fulfill({ path: file, headers: { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'text/javascript', 'Access-Control-Allow-Origin': '*' } });
       return route.fulfill({ status: 404, body: '' });
     }
+    if (/api\.rss2json\.com/.test(url)) return route.fulfill({ json: NEWS, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (/example\.org\/img\//.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
     if (/basemaps\.cartocdn\.com/.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
     if (/supabase\.co\/functions\/v1\/atlas-sources/.test(url)) return route.fulfill({ json: DEMO, headers: { 'Access-Control-Allow-Origin': '*' } });
     const rpc = /supabase\.co\/rest\/v1\/rpc\/(\w+)/.exec(url);

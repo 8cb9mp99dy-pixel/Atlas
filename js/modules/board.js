@@ -11,17 +11,18 @@ const MIN_H = 5;
 
 /** Where each built-in pin starts (x, y in columns / rows, w, h). */
 export const DEFAULT_LAYOUT = {
-  today: { x: 0, y: 0, w: 5, h: 11 },
-  money: { x: 5, y: 0, w: 7, h: 16 },
+  today: { x: 0, y: 0, w: 5, h: 14 },
+  money: { x: 5, y: 0, w: 7, h: 17 },
   reminders: { x: 12, y: 0, w: 6, h: 17 },
   week: { x: 18, y: 0, w: 6, h: 21 },
-  networth: { x: 0, y: 11, w: 5, h: 10 },
-  tofinish: { x: 5, y: 16, w: 7, h: 13 },
+  networth: { x: 0, y: 14, w: 5, h: 12 },
+  tofinish: { x: 5, y: 17, w: 7, h: 12 },
   goals: { x: 12, y: 17, w: 6, h: 14 },
   trips: { x: 18, y: 21, w: 6, h: 14 },
-  people: { x: 0, y: 21, w: 5, h: 12 },
+  people: { x: 0, y: 26, w: 5, h: 14 },
   map: { x: 5, y: 29, w: 13, h: 15 },
   training: { x: 18, y: 35, w: 6, h: 9 },
+  news: { x: 0, y: 44, w: 24, h: 13 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */
@@ -59,22 +60,19 @@ export function findSpot(placed, size, maxY = 200) {
   return null;
 }
 
-/** A pin's frame. kind = postit | paper | polaroid | receipt; tint = yellow | pink | blue | green | orange | lilac. */
-export function pinFrame({ id, title, kind = 'paper', tint = '', body, tools = '', pos, z = 1, label }) {
-  const rot = ((hash(id) % 21) - 10) / 10; // -1.0° … 1.0°, the same on every device
+/** A card's frame. kind = card | postit (a note) | polaroid; tint = light | dark (notes). */
+export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label }) {
   return html`<article class="pin pin-${kind} ${tint ? `tint-${tint}` : ''}" data-pin="${id}" aria-label="${label || title}"
-    style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};--rot:${rot}deg;z-index:${z}">
-    <span class="pin-fix" aria-hidden="true"></span>
+    style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};z-index:${z}">
     <header class="pin-head">
       <button type="button" class="pin-grip" data-grip="${id}" aria-label="Move or resize ${title}: arrow keys move, Shift + arrows resize" title="Drag to move">${icon('grip-vertical')}</button>
-      <h3 class="pin-title">${title}</h3>
+      ${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3>
       <div class="pin-tools">${tools}</div>
     </header>
     <div class="pin-body">${body}</div>
     <span class="pin-size" data-size="${id}" aria-hidden="true" title="Drag to resize"></span>
   </article>`;
 }
-function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
 /* ---- Dragging and resizing ---- */
 let drag = null;

@@ -1,6 +1,6 @@
 # Atlas — notes for Claude
 
-Atlas is my personal life dashboard as **one page: a pinboard** (post-its, paper cards, a receipt, a polaroid) with money, reminders, the week, goals, projects, places to visit and when I could go, plus summaries from my other apps (Trackr, Racine, Hybrid). Mainly used on a **Mac** (works on iPhone/iPad: pins stack in one column). One user (me), EUR, weeks start Monday, dates dd/mm/yyyy, 24 h. Interface in **English**. Live at `https://8cb9mp99dy-pixel.github.io/Atlas/` (GitHub Pages serves `main`, root folder). The original brief is `docs/brief.md` (the pinboard replaced its bento grid and pages, 5 Dec 2026).
+Atlas is my personal life dashboard as **one page: a board of rounded cards** you move and resize (notes, money, a photo card) with money, reminders, the week, goals, projects, places to visit and when I could go, plus summaries from my other apps (Trackr, Racine, Hybrid). Mainly used on a **Mac** (works on iPhone/iPad: pins stack in one column). One user (me), EUR, weeks start Monday, dates dd/mm/yyyy, 24 h. Interface in **English**. Live at `https://8cb9mp99dy-pixel.github.io/Atlas/` (GitHub Pages serves `main`, root folder). The original brief is `docs/brief.md` (the board replaced its bento grid and pages, 5 Dec 2026).
 
 ## Non-negotiable rules
 
@@ -24,7 +24,8 @@ Atlas is my personal life dashboard as **one page: a pinboard** (post-its, paper
 - Hybrid lives on my Mac: its pin says "not connected" until it syncs to the cloud (then: one adapter in `atlas-sources`).
 - Racine follow-ups: each contact's rhythm (`frequency_days`, else circle/energy defaults), 6 weeks otherwise; dormant imports out; photos shown.
 - Spent = Trackr Budget **Out** for the month; Earned = Trackr **income**; Atlas keeps only **expected** income. Net worth = Trackr **financial** net worth (history `netWorth` minus `b:` things owned; the loan is never in it). Goals can follow any open Trackr pocket.
-- Theme follows the system; system font (+ Mac's Marker Felt / Chalkboard for handwriting). Logo: the white light bulb on brick red `#BD3F28` (`assets/icons/`), don't change it. The accent is the logo's red.
+- **Look (5 Dec 2026, the user's choice: "no cardboard")**: clean black and white. Grey ground, white rounded cards ("bubbles", radius 22 px), pill buttons and tabs, one Lucide line icon per card title, very few emojis. Dark is the same inverted. Colour only for gains/losses and the logo. No cork, tape, tilt, post-it tints or handwriting font: don't bring them back. Notes are light or dark cards. Places use greys (lighter = further away, black = visited). Theme follows the system; system font. Logo: the white light bulb on brick red `#BD3F28` (`assets/icons/`), don't change it.
+- **News** (`js/modules/news.js`, `js/views/news.js`, route `#/news`, card on the board, `g n`): BBC feeds (World, Europe, Business, Tech) through rss2json.com (only the feed address is sent), kept 30 min in localStorage `atlas-news`. Pure `newsParse` / `newsMerge` tested in `tests/sql/news.test.js`.
 - Exam and resit weeks 2026-27 are seeded as blocked periods (`seed.js`, fixed ids; labels without the school's name).
 - No push notifications. Reviews and OKs in the chat.
 

@@ -25,6 +25,7 @@ const COMMANDS = [
   { t: 'Projects', i: 'folder-kanban', k: 'g p', run: () => go('projects') },
   { t: 'Places', i: 'map', k: 'g l', run: () => go('places') },
   { t: 'Calendar', i: 'calendar', k: 'g c', run: () => go('calendar') },
+  { t: 'News', i: 'newspaper', k: 'g n', run: () => go('news') },
   { t: 'Settings', i: 'settings', k: 'g s', run: () => go('settings') },
   { t: 'Show or hide amounts', i: 'eye', run: () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }) },
   { t: 'Connect another device', i: 'link', run: () => go('settings', ['devices']) },

@@ -25,7 +25,8 @@ export async function loadLeaflet() {
   return leaflet;
 }
 
-export const STATUS_COLOURS = { wishlist: '#E8590C', planned: '#2F6FDE', booked: '#7048E8', visited: '#2B8A3E' };
+// Black and white: lighter = further away, black = been there.
+export const STATUS_COLOURS = { wishlist: '#C7C7CC', planned: '#8E8E93', booked: '#48484A', visited: '#0C0C0D' };
 
 function tiles(L) {
   const dark = document.documentElement.dataset.theme === 'dark';

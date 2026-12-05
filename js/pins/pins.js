@@ -7,6 +7,8 @@ import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byD
 import { ring, sparkline, bars } from '../modules/ui.js';
 import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
+import { news } from '../modules/news.js';
+import { newsRow } from '../views/news.js';
 
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
@@ -50,7 +52,7 @@ function notConfigured(ctx, id, name, what) {
 
 export const PINS = [
   {
-    id: 'today', title: 'Today', kind: 'postit', tint: 'yellow',
+    id: 'today', title: 'Today', icon: 'sun',
     body(ctx) {
       const b = reminderBuckets(ctx.doc, ctx.td);
       const items = datedItems(ctx.doc).filter((i) => i.kind !== 'reminder' && i.kind !== 'blocked' && (i.end || i.start) >= ctx.td)
@@ -72,7 +74,7 @@ export const PINS = [
     },
   },
   {
-    id: 'money', title: 'This month', kind: 'receipt',
+    id: 'money', title: 'This month', icon: 'wallet',
     tools: () => html`<a class="icon-btn small" href="#/money" aria-label="Open Money">${icon('chevron-right')}</a>`,
     body(ctx) {
       const s = ctx.src('trackr');
@@ -95,7 +97,7 @@ export const PINS = [
     },
   },
   {
-    id: 'networth', title: 'Net worth', kind: 'paper',
+    id: 'networth', title: 'Net worth', icon: 'trending-up',
     body(ctx) {
       const s = ctx.src('trackr');
       const missing = notConfigured(ctx, 'trackr', 'Trackr', 'net worth');
@@ -114,7 +116,7 @@ export const PINS = [
     },
   },
   {
-    id: 'reminders', title: 'Reminders', kind: 'postit', tint: 'blue',
+    id: 'reminders', title: 'Reminders', icon: 'bell',
     tools: (ctx) => html`<a class="icon-btn small" href="#/reminders" aria-label="All reminders">${icon('chevron-right')}</a>`,
     body(ctx) {
       const list = nextReminders(ctx.doc, ctx.td, 6);
@@ -134,7 +136,7 @@ export const PINS = [
     },
   },
   {
-    id: 'week', title: 'This week', kind: 'paper',
+    id: 'week', title: 'This week', icon: 'calendar',
     tools: () => html`<a class="icon-btn small" href="#/calendar" aria-label="Open the calendar">${icon('chevron-right')}</a>`,
     body(ctx) {
       const mon = startOfWeek(parseYmd(ctx.td));
@@ -157,7 +159,7 @@ export const PINS = [
     },
   },
   {
-    id: 'tofinish', title: 'To finish', kind: 'paper',
+    id: 'tofinish', title: 'To finish', icon: 'list-checks',
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-project" aria-label="New project">${icon('plus')}</button>
       <a class="icon-btn small" href="#/projects" aria-label="All projects">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -173,7 +175,7 @@ export const PINS = [
     },
   },
   {
-    id: 'goals', title: 'Goals', kind: 'index',
+    id: 'goals', title: 'Goals', icon: 'target',
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-goal" aria-label="New goal">${icon('plus')}</button>
       <a class="icon-btn small" href="#/goals" aria-label="All goals">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -195,7 +197,7 @@ export const PINS = [
     },
   },
   {
-    id: 'trips', title: 'Next trip', kind: 'polaroid',
+    id: 'trips', title: 'Next trip', kind: 'polaroid', icon: 'plane',
     tools: () => html`<a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
     body(ctx) {
       const next = nextTrip(ctx.doc, ctx.td);
@@ -216,7 +218,7 @@ export const PINS = [
     },
   },
   {
-    id: 'map', title: 'Places', kind: 'paper',
+    id: 'map', title: 'Places', icon: 'map',
     tools: (ctx) => html`<button type="button" class="icon-btn small" data-act="new-place" aria-label="Add a place">${icon('plus')}</button>
       <a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -232,7 +234,7 @@ export const PINS = [
     },
   },
   {
-    id: 'people', title: 'People to follow up', kind: 'paper',
+    id: 'people', title: 'People to follow up', icon: 'users',
     tools: () => APPS.racine ? html`<a class="icon-btn small" href="${APPS.racine}" target="_blank" rel="noopener" aria-label="Open Racine">${icon('users')}</a>` : '',
     body(ctx) {
       const missing = notConfigured(ctx, 'racine', 'Racine', 'people to follow up');
@@ -245,12 +247,12 @@ export const PINS = [
           <span class="avatar" style="${p.photoUrl ? `background-image:url('${p.photoUrl}')` : ''}">${p.photoUrl ? '' : initials(p.name)}</span>
           <span class="ppl-txt"><b>${p.name}</b><span class="muted small">${p.daysSince} days · every ${p.every} d</span></span>
         </li>`)}</ul>` : html`<p class="muted small">Everyone is up to date.</p>`}
-        ${bd.length ? html`<p class="lbl" style="margin-top:8px">Birthdays</p><ul class="bdays">${bd.map((b) => html`<li><span>${b.name}</span><span class="muted small">${b.inDays === 0 ? 'today' : b.inDays === 1 ? 'tomorrow' : `in ${b.inDays} d`} · ${fmtDay(b.date)}</span></li>`)}</ul>` : ''}
+        ${bd.length ? html`<p class="lbl" style="margin-top:10px">${icon('cake')} Birthdays</p><ul class="bdays">${bd.map((b) => html`<li><span>${b.name}</span><span class="muted small">${b.inDays === 0 ? 'today' : b.inDays === 1 ? 'tomorrow' : `in ${b.inDays} d`} · ${fmtDay(b.date)}</span></li>`)}</ul>` : ''}
         ${sourceLine(ctx, 'racine', 'Racine')}`;
     },
   },
   {
-    id: 'training', title: 'Training this week', kind: 'paper',
+    id: 'training', title: 'Training this week', icon: 'dumbbell',
     body(ctx) {
       const s = ctx.src('hybrid');
       const h = s.payload;
@@ -267,17 +269,28 @@ export const PINS = [
   },
 ];
 
+PINS.push({
+  id: 'news', title: 'News', icon: 'newspaper',
+  tools: () => html`<a class="icon-btn small" href="#/news" aria-label="All news">${icon('chevron-right')}</a>`,
+  body() {
+    const n = news();
+    const items = (n.items || []).slice(0, 6);
+    if (!items.length) return html`<p class="muted small">${n.error || 'Loading the news…'}</p>`;
+    return html`<ul class="news-list news-grid">${items.map((it) => newsRow(it))}</ul>`;
+  },
+});
+
 export function initials(name) {
   return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 }
 
-export const NOTE_TINTS = ['yellow', 'pink', 'blue', 'green', 'orange', 'lilac'];
+export const NOTE_TINTS = ['light', 'dark'];
 
 /** A sticky note: the text is edited right on the board. */
 export function notePin(n) {
   return {
-    id: `note:${n.id}`, title: 'Note', kind: 'postit', tint: n.tint || 'yellow', label: `Note: ${String(n.text || '').slice(0, 40)}`,
-    tools: () => html`<button type="button" class="icon-btn small" data-act="note-tint" data-id="${n.id}" aria-label="Change colour">${raw('<span class="tint-dot"></span>')}</button>
+    id: `note:${n.id}`, title: 'Note', kind: 'postit', icon: 'sticky-note', tint: n.tint === 'dark' ? 'dark' : 'light', label: `Note: ${String(n.text || '').slice(0, 40)}`,
+    tools: () => html`<button type="button" class="icon-btn small" data-act="note-tint" data-id="${n.id}" aria-label="Light or dark note">${raw('<span class="tint-dot"></span>')}</button>
       <button type="button" class="icon-btn small" data-act="note-delete" data-id="${n.id}" aria-label="Delete note">${icon('trash-2')}</button>`,
     body: () => html`<textarea class="note-text hand" data-edit="notes:${n.id}:text" aria-label="Note text" placeholder="Write anything…">${n.text || ''}</textarea>`,
   };

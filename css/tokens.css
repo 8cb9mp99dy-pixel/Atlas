@@ -1,75 +1,55 @@
-/* Design tokens. The board is a warm pinboard (cork, paper, plain); the interface around it
-   stays calm and Mac-like. Dark mode is a dark cork with the same pins, a little dimmed. */
+/* Design tokens. Clean black and white: a soft grey ground, white rounded cards ("bubbles"),
+   black ink for anything you press. Dark is the same design inverted. Colour only for gains
+   and losses, and the logo. */
 :root {
   --base: 16px;
-  --bg: #E9E4DA;
+  --bg: #F2F2F4;
   --card: #FFFFFF;
-  --card-2: #F3F1EC;
-  --paper: #FFFEFA;
-  --text: #1D1D1F;
-  --muted: #6B6760;
-  --hairline: rgba(40, 30, 20, 0.12);
-  --accent: #BD3F28;          /* the logo's brick red */
+  --card-2: #F2F2F4;
+  --paper: #FFFFFF;
+  --text: #0C0C0D;
+  --muted: #6E6E73;
+  --hairline: rgba(0, 0, 0, 0.08);
+  --accent: #0C0C0D;          /* ink: buttons, rings, the selected tab */
   --on-accent: #FFFFFF;
   --gain: #1E7F3A;
   --loss: #C4321F;
-  --warn: #B4570B;
+  --warn: #8A5A00;
   --focus: #0A84FF;
-  --ink: #23201C;              /* text on post-its, the same in both themes */
-
-  --cork-1: #C9A27A;
-  --cork-2: #B98F64;
-  --cork-3: #D8B68E;
-  --frame: #8A6A4A;
-
-  --tint-yellow: #FFE97A;
-  --tint-pink: #FFC2D4;
-  --tint-blue: #B9DDFF;
-  --tint-green: #C6EFB5;
-  --tint-orange: #FFD0A0;
-  --tint-lilac: #DDCCFF;
+  --ink: var(--text);
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --hand: "Marker Felt", "Chalkboard SE", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+  --hand: var(--font);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --radius: 14px;
-  --radius-s: 10px;
+  --radius: 22px;
+  --radius-s: 12px;
   --touch: 36px;
-  --top-h: 60px;
+  --top-h: 64px;
 
   --dur: 180ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --shadow-pin: 0 1px 1px rgba(0,0,0,.12), 0 6px 14px -4px rgba(40,25,10,.35);
-  --shadow-lift: 0 4px 6px rgba(0,0,0,.12), 0 24px 40px -10px rgba(40,25,10,.45);
-  --shadow-sheet: -12px 0 40px rgba(0, 0, 0, 0.18);
+  --shadow-pin: 0 1px 2px rgba(0,0,0,.04), 0 2px 10px rgba(0,0,0,.04);
+  --shadow-lift: 0 2px 4px rgba(0,0,0,.06), 0 18px 40px -12px rgba(0,0,0,.18);
+  --shadow-sheet: -12px 0 40px rgba(0, 0, 0, 0.14);
 }
 
 :root[data-theme="dark"] {
-  --bg: #141210;
-  --card: #1E1C1A;
-  --card-2: #272421;
-  --paper: #22201D;
-  --text: #F2EEE8;
-  --muted: #A39C92;
-  --hairline: rgba(255, 245, 230, 0.1);
-  --accent: #E0674F;
+  --bg: #0C0C0D;
+  --card: #17171A;
+  --card-2: #222226;
+  --paper: #17171A;
+  --text: #F5F5F7;
+  --muted: #98989F;
+  --hairline: rgba(255, 255, 255, 0.09);
+  --accent: #F5F5F7;
+  --on-accent: #0C0C0D;
   --gain: #4CC274;
   --loss: #FF7A66;
-  --warn: #F0A050;
+  --warn: #E8B04A;
   --focus: #64D2FF;
-  --cork-1: #3A2E23;
-  --cork-2: #31261C;
-  --cork-3: #45372A;
-  --frame: #1A1410;
-  --tint-yellow: #E8D46A;
-  --tint-pink: #E8AFC0;
-  --tint-blue: #A6C8E8;
-  --tint-green: #B2D9A2;
-  --tint-orange: #E8BC90;
-  --tint-lilac: #C6B8E8;
-  --shadow-pin: 0 1px 1px rgba(0,0,0,.4), 0 8px 18px -4px rgba(0,0,0,.7);
-  --shadow-lift: 0 4px 8px rgba(0,0,0,.5), 0 28px 44px -10px rgba(0,0,0,.8);
+  --shadow-pin: 0 0 0 1px rgba(255,255,255,.05);
+  --shadow-lift: 0 0 0 1px rgba(255,255,255,.1), 0 18px 40px -12px rgba(0,0,0,.8);
   --shadow-sheet: -12px 0 40px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }

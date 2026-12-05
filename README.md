@@ -1,6 +1,6 @@
 # Atlas
 
-My life on one board: a Mac-first pinboard of post-its and cards — today, this month's money, reminders, the week, goals, projects, places to visit (and when I could go), people to follow up, training — with summaries from my other apps (Trackr, Racine, Hybrid). Plain HTML/CSS/JavaScript, no build step, on GitHub Pages.
+My life on one board: a Mac-first board of clean black-and-white cards — today, this month's money, reminders, the week, goals, projects, places to visit (and when I could go), people to follow up, training, news — with summaries from my other apps (Trackr, Racine, Hybrid). Plain HTML/CSS/JavaScript, no build step, on GitHub Pages.
 
 Live: https://8cb9mp99dy-pixel.github.io/Atlas/
 
@@ -35,5 +35,5 @@ Adding a source: one adapter in `supabase/functions/atlas-sources/index.ts` (`AD
 
 - Hybrid adapter once its data is in the cloud.
 - Live updates with Supabase Realtime instead of the 5-second check.
-- Drop a photo straight onto the board to pin it as a polaroid.
+- Drop a photo straight onto the board to pin it as a photo card.
 - A "week review" card on Sundays.

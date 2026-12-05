@@ -20,8 +20,6 @@ const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', p
 
 act('set-section', (el) => { ui.section = el.dataset.value; history.replaceState(null, '', `#/settings/${ui.section}`); });
 act('set-theme', (el) => { setThemePref(el.dataset.value); store.setSettings({ theme: el.dataset.value }); });
-act('set-board', (el) => store.setSettings({ board: el.dataset.value }));
-act('set-accent', (el) => store.setSettings({ accent: el.dataset.value }));
 act('pin-toggle', (el) => {
   const hidden = new Set(store.getDoc().layout.hidden || []);
   hidden.has(el.dataset.value) ? hidden.delete(el.dataset.value) : hidden.add(el.dataset.value);
@@ -102,7 +100,6 @@ function trashRows() {
   for (const c of COLLECTIONS) for (const r of store.list(c, { withDeleted: true })) if (r.deletedAt) out.push({ coll: c, rec: r });
   return out.sort((a, b) => b.rec.deletedAt.localeCompare(a.rec.deletedAt));
 }
-const ACCENTS = ['', '#E8590C', '#2F6FDE', '#2B8A3E', '#7048E8', '#C2255C'];
 
 export function settingsPanel(ctx, params) {
   if (params[0] && SECTIONS.some(([k]) => k === params[0])) { ui.section = params[0]; params.length = 0; }
@@ -112,8 +109,6 @@ export function settingsPanel(ctx, params) {
   if (sec === 'look') {
     const pref = getThemePref();
     body = html`<section class="block"><h4>Theme</h4><div class="segmented" role="group" aria-label="Theme">${[['system', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([k, t, i]) => html`<button type="button" data-act="set-theme" data-value="${k}" aria-pressed="${pref === k}">${icon(i)} ${t}</button>`)}</div></section>
-      <section class="block"><h4>Board</h4><div class="chips">${[['cork', 'Cork'], ['paper', 'Paper'], ['plain', 'Plain']].map(([k, t]) => chip(t, { on: s.board === k, act: 'set-board', value: k }))}</div></section>
-      <section class="block"><h4>Accent</h4><div class="colours">${ACCENTS.map((c) => html`<button type="button" class="swatch ${s.accent === c ? 'on' : ''}" style="background:${c || 'var(--text)'}" data-act="set-accent" data-value="${c}" aria-label="${c ? `Accent ${c}` : 'Ink (default)'}" aria-pressed="${s.accent === c}"></button>`)}</div></section>
       <section class="block"><h4>Text size</h4><label>Size <input type="range" class="range" min="14" max="19" step="1" data-edit="settings::fontSize" data-type="number" value="${s.fontSize || 16}" aria-label="Text size"> <b class="num">${s.fontSize || 16} px</b></label></section>
       <section class="block"><h4>Amounts</h4><label class="check-label"><input type="checkbox" data-edit="settings::hideAmounts" ${s.hideAmounts ? raw('checked') : ''}> Hide every amount (the eye in the top bar does the same)</label></section>
       <section class="block"><h4>Dates</h4><p class="muted small">Weeks start on Monday · dates dd/mm/yyyy · 24-hour times · euros.</p></section>`;
@@ -182,7 +177,7 @@ export function settingsPanel(ctx, params) {
           <button type="button" class="btn small btn-danger" data-act="trash-purge" data-coll="${coll}" data-id="${rec.id}">Delete for good</button></li>`)}</ul>` : html`<p class="muted small">The Trash is empty.</p>`}</section>`;
   } else {
     body = html`<p><b>Atlas</b> ${VERSION}</p><p class="muted small">Sync: ${syncState.status}${syncState.lastSyncAt ? ` · ${ago(syncState.lastSyncAt)}` : ''}</p>
-      <p class="muted small">Keyboard: ⌘K or / to search and create · n new reminder · g then h/m/r/o/p/l/c/s to jump · Esc to close.</p>
+      <p class="muted small">Keyboard: ⌘K or / to search and create · n new reminder · g then h/m/r/o/p/l/c/n/s to jump · Esc to close.</p>
       <p class="muted small">Maps © OpenStreetMap contributors, © CARTO. Icons: Lucide. Calendar: FullCalendar.</p>`;
   }
   const nav = html`<nav class="set-nav" aria-label="Settings sections">${SECTIONS.map(([k, t]) => html`<button type="button" class="${sec === k ? 'on' : ''}" aria-current="${sec === k ? 'page' : 'false'}" data-act="set-section" data-value="${k}">${t}</button>`)}</nav>`;

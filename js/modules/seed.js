@@ -15,7 +15,7 @@ const BLOCKED = [
   ['seed-resit-p4', 'Resits P4', '2027-06-14', '2027-06-18'],
   ['seed-resit-p5', 'Resits P5', '2027-07-05', '2027-07-09'],
 ];
-const WELCOME = 'Welcome to your board.\n\nDrag a pin by its top, resize it from its corner.\n⌘K finds or adds anything.\nThe + button adds a note like this one.';
+const WELCOME = 'Welcome to your board.\n\nDrag a card by its top, resize it from its corner.\n⌘K finds or adds anything.\nThe + button adds a note like this one.';
 
 export function seed() {
   const doc = store.getDoc();
@@ -27,7 +27,7 @@ export function seed() {
     added = true;
   }
   if (missing('notes', 'seed-welcome')) {
-    doc.notes.push({ id: 'seed-welcome', text: WELCOME, tint: 'yellow', createdAt: OLD, updatedAt: OLD, deletedAt: null });
+    doc.notes.push({ id: 'seed-welcome', text: WELCOME, tint: 'light', createdAt: OLD, updatedAt: OLD, deletedAt: null });
     added = true;
   }
   if (added) store.replaceDoc(doc, 'seed');

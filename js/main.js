@@ -24,6 +24,8 @@ import { projectsPanel, projectPanel, dropCard, newProject } from './views/proje
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
 import { settingsPanel } from './views/settings.js';
+import { newsPanel } from './views/news.js';
+import { onNews, refreshNews } from './modules/news.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
 import { VERSION } from './modules/version.js';
 
@@ -152,6 +154,7 @@ const PANELS = {
   place: (c, r) => placePanel(c, r.params[0], r.query),
   calendar: (c, r) => calendarPanel(c, r.params),
   settings: (c, r) => settingsPanel(c, r.params),
+  news: () => newsPanel(),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -200,6 +203,7 @@ function renderTop(c) {
     <div class="top-actions">
       <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
+      <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
@@ -229,8 +233,6 @@ let waitingForPointer = false;
 function applyLook(s) {
   const root = document.documentElement;
   root.style.setProperty('--base', `${s.fontSize || 16}px`);
-  if (s.accent) root.style.setProperty('--accent', s.accent); else root.style.removeProperty('--accent');
-  document.body.dataset.board = s.board || 'cork';
   if (s.theme && s.theme !== getThemePref()) setThemePref(s.theme);
   setHidden(!!s.hideAmounts);
 }
@@ -260,8 +262,7 @@ document.addEventListener('atlas:redraw', scheduleRender);
 
 /* ---------- Making things ---------- */
 function newNote(text = '') {
-  const tint = NOTE_TINTS[store.list('notes').length % NOTE_TINTS.length];
-  const n = store.add('notes', { text, tint });
+  const n = store.add('notes', { text, tint: 'light' });
   if (route.name !== 'home') go('home');
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const t = board.querySelector(`[data-edit="notes:${n.id}:text"]`);
@@ -419,7 +420,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings' };
+const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {
@@ -469,6 +470,9 @@ route = parseHash(location.hash);
 wireBoard(board, (id) => layout[id]);
 store.subscribe(scheduleRender);
 onSources(scheduleRender);
+onNews(scheduleRender);
+refreshNews();
+setInterval(() => { if (document.visibilityState === 'visible') refreshNews(); }, 10 * 60000);
 onImages(scheduleRender);
 let firstSync = true;
 onState((st) => {
