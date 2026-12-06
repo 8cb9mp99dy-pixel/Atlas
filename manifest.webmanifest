@@ -1,12 +1,13 @@
 {
+  "id": "/Atlas/",
   "name": "Atlas",
   "short_name": "Atlas",
   "description": "My life on one board.",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/Atlas/",
+  "scope": "/Atlas/",
   "display": "standalone",
-  "background_color": "#E9E4DA",
-  "theme_color": "#E9E4DA",
+  "background_color": "#F2F2F4",
+  "theme_color": "#F2F2F4",
   "icons": [
     {
       "src": "assets/icons/icon-192.png",
@@ -28,15 +29,15 @@
   "shortcuts": [
     {
       "name": "Calendar",
-      "url": "./#/calendar"
+      "url": "/Atlas/#/calendar"
     },
     {
       "name": "Money",
-      "url": "./#/money"
+      "url": "/Atlas/#/money"
     },
     {
       "name": "Reminders",
-      "url": "./#/reminders"
+      "url": "/Atlas/#/reminders"
     }
   ]
 }
