@@ -107,6 +107,28 @@ export function nextTrip(doc, todayYmd) {
   const days = daysBetween(parseYmd(todayYmd), parseYmd(t.start));
   return { event: t, days, place: t.placeId ? alive(doc.places).find((p) => p.id === t.placeId) : null };
 }
+/** Trips coming up, soonest first: trip events, then booked / planned places with no dates yet,
+ * then (if `wishlist`) the wishlist. → [{ key, title, place, start, end, days, status }] */
+export function upcomingTrips(doc, todayYmd, { wishlist = 3 } = {}) {
+  const places = alive(doc.places);
+  const byId = new Map(places.map((p) => [p.id, p]));
+  const out = [];
+  const dated = new Set();
+  for (const e of alive(doc.events).filter((x) => x.kind === 'trip' && (x.end || x.start) >= todayYmd).sort((a, b) => a.start.localeCompare(b.start))) {
+    const place = e.placeId ? byId.get(e.placeId) || null : null;
+    if (place) dated.add(place.id);
+    out.push({ key: `ev:${e.id}`, title: String(e.title || '').replace(/^Trip:\s*/i, '') || (place && place.name) || 'Trip', place, event: e, start: e.start, end: e.end || e.start, days: daysBetween(parseYmd(todayYmd), parseYmd(e.start)), status: place ? place.status : 'booked' });
+  }
+  const rank = { booked: 0, planned: 1 };
+  for (const p of places.filter((x) => (x.status === 'booked' || x.status === 'planned') && !dated.has(x.id)).sort((a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name))) {
+    out.push({ key: `pl:${p.id}`, title: p.name, place: p, start: null, end: null, days: null, status: p.status });
+  }
+  if (wishlist) {
+    const w = places.filter((x) => x.status === 'wishlist' || !x.status).sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, wishlist);
+    for (const p of w) out.push({ key: `wl:${p.id}`, title: p.name, place: p, start: null, end: null, days: null, status: 'wishlist' });
+  }
+  return out;
+}
 /** A wishlist place for today: changes once a day, the same on every device. */
 export function placeOfTheDay(doc, todayYmd) {
   const w = alive(doc.places).filter((p) => p.status === 'wishlist' || !p.status);

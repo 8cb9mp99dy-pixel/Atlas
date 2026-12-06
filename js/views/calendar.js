@@ -1,17 +1,16 @@
-// Calendar: month, week, list and year views (FullCalendar 7, loaded on first open) with your
-// events, dated reminders, milestones, project deadlines, trips, and exam weeks shaded behind.
-// Drag to move, stretch to change the length, click an empty day to add, click to edit beside it.
+// Calendar: month, week and agenda views drawn by Atlas itself (no library), in the board's
+// black-and-white style: your events, dated reminders, milestones, project deadlines, trips,
+// Apple Calendar (grey, read-only) and exam weeks shaded. Click a day to see it and add to it,
+// click an event to edit it beside the calendar, drag an event onto another day to move it.
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { datedItems } from '../modules/select.js';
-import { ymd, parseYmd, addDays, fmtDay, fmtDate } from '../modules/dates.js';
+import { datedItems, byDay } from '../modules/select.js';
+import { ymd, parseYmd, addDays, addMonths, startOfWeek, fmtDay, fmtDate, DOW_SHORT, MONTH_LONG } from '../modules/dates.js';
 import { panelShell, field, textarea, select, act, toast, removeWithUndo } from '../modules/ui.js';
-import { LIBS } from '../modules/config.js';
-import { loadScript } from '../modules/map.js';
 import { buildIcs, docToIcsItems } from '../modules/ics.js';
 
 export const KINDS = [['personal', 'Personal'], ['trip', 'Trip'], ['deadline', 'Deadline'], ['exam', 'Exam'], ['work', 'Work'], ['custom', 'Other']];
-const ui = { editing: null, view: 'dayGridMonth', date: null };
+const ui = { editing: null, view: '', date: null, sel: null };
 
 act('cal-new', () => { const e = newEvent(ymd(new Date())); ui.editing = e.id; });
 act('cal-close-edit', () => { ui.editing = null; });
@@ -34,133 +33,209 @@ export function newEvent(start, fields = {}) {
   return store.add('events', { title: 'New event', start, end: start, allDay: true, startTime: null, endTime: null, kind: 'personal', notes: '', placeId: null, goalId: '', projectId: '', ...fields });
 }
 
+const VIEWS = [['month', 'Month'], ['week', 'Week'], ['agenda', 'Agenda']];
+const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 699px)').matches;
+const view = () => ui.view || (narrow() ? 'agenda' : 'month');
+const anchor = () => parseYmd(ui.date || ymd(new Date()));
+const hm = (i) => (i.startTime ? `${i.startTime}${i.endTime && i.endTime !== i.startTime ? `–${i.endTime}` : ''}` : '');
+const movable = (i) => ['events', 'reminders', 'milestones', 'projects'].includes(i.ref.coll);
+
+act('cal-view', (el) => { ui.view = el.dataset.value; });
+act('cal-prev', () => { ui.date = ymd(view() === 'month' ? addMonths(anchor(), -1) : addDays(anchor(), view() === 'week' ? -7 : -30)); });
+act('cal-next', () => { ui.date = ymd(view() === 'month' ? addMonths(anchor(), 1) : addDays(anchor(), view() === 'week' ? 7 : 30)); });
+act('cal-today', () => { ui.date = ymd(new Date()); ui.sel = ui.date; });
+act('cal-day', (el, ev) => {
+  if (ev && ev.target.closest('[data-cal-item]')) return;
+  ui.sel = el.dataset.day; ui.editing = null;
+});
+act('cal-item', (el) => openItem(el.dataset.coll, el.dataset.id, el));
+act('cal-day-close', () => { ui.sel = null; });
+act('form-cal-quick', (f, v, input) => {
+  if (!v) return;
+  const day = f.dataset.day;
+  const m = /^(\d{1,2})[:h.](\d{2})?\s+(.+)$/.exec(v);
+  const fields = m ? { allDay: false, startTime: `${m[1].padStart(2, '0')}:${m[2] || '00'}`, endTime: `${String(Math.min(23, +m[1] + 1)).padStart(2, '0')}:${m[2] || '00'}` } : {};
+  const e = newEvent(day, { title: m ? m[3] : v, ...fields });
+  input.value = '';
+  toast(`Added: ${e.title} · ${fmtDay(day)}`, { undo: () => store.purge('events', e.id) });
+});
+
+function openItem(coll, id, el) {
+  if (coll === 'events') { ui.editing = id; return; }
+  if (coll === 'reminders') location.hash = `#/reminders/${id}`;
+  else if (coll === 'milestones') { const m = store.get('milestones', id); if (m) location.hash = `#/goal/${m.goalId}`; }
+  else if (coll === 'projects') location.hash = `#/project/${id}`;
+  else if (coll === 'blocked') location.hash = '#/settings/blocked';
+  else if (coll === 'linked') toast(`${el?.dataset.title || 'Event'} · from ${el?.dataset.cal || 'Apple Calendar'}. Change it in that calendar.`, { ms: 5000 });
+}
+
+function itemChip(i, day, { full = false } = {}) {
+  const multi = i.start !== i.end;
+  const cls = ['cal-item', multi ? 'is-span' : '', i.allDay && !multi ? 'is-allday' : '', i.done ? 'is-done' : '', i.kind === 'linked' ? 'is-linked' : '', multi && day === i.start ? 'span-start' : '', multi && day === i.end ? 'span-end' : ''].filter(Boolean).join(' ');
+  const showTitle = true;
+  return html`<button type="button" class="${cls}" data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}"
+    ${movable(i) && !narrow() ? raw(`draggable="true" data-cal-drag="${i.ref.coll}:${i.ref.id}:${i.start}"`) : ''} title="${i.title}${i.calName ? ` · ${i.calName}` : ''}">
+    ${multi ? '' : html`<i class="kdot k-${i.kind}"></i>`}${!multi && i.startTime ? html`<span class="num">${i.startTime}</span>` : ''}<span class="t">${showTitle ? i.title : raw('&nbsp;')}</span></button>`;
+}
+
+function toolbar() {
+  const a = anchor(); const v = view();
+  let title;
+  if (v === 'month') title = `${MONTH_LONG[a.getMonth()]} ${a.getFullYear()}`;
+  else if (v === 'week') { const m = startOfWeek(a); const s = addDays(m, 6); title = `${m.getDate()} ${m.getMonth() !== s.getMonth() ? MONTH_LONG[m.getMonth()].slice(0, 3) + ' ' : ''}– ${s.getDate()} ${MONTH_LONG[s.getMonth()].slice(0, 3)} ${s.getFullYear()}`; }
+  else title = `From ${fmtDay(ymd(a))}`;
+  return html`<div class="cal-bar">
+    <div class="cal-nav">
+      <button type="button" class="icon-btn" data-act="cal-prev" aria-label="Previous">${icon('chevron-left')}</button>
+      <button type="button" class="icon-btn" data-act="cal-next" aria-label="Next">${icon('chevron-right')}</button>
+      <button type="button" class="btn small" data-act="cal-today">Today</button>
+    </div>
+    <h3 class="cal-title">${title}</h3>
+    <div class="tabs" role="tablist" aria-label="View">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" aria-selected="${v === k}" class="tab-btn ${v === k ? 'on' : ''}" data-act="cal-view" data-value="${k}">${t}</button>`)}</div>
+  </div>`;
+}
+
+function monthView(items, td) {
+  const a = anchor();
+  const first = new Date(a.getFullYear(), a.getMonth(), 1);
+  const start = startOfWeek(first);
+  const days = byDay(items, ymd(start), 42);
+  const keys = Object.keys(days);
+  const weeks = [];
+  for (let w = 0; w < 6; w++) weeks.push(keys.slice(w * 7, w * 7 + 7));
+  if (weeks[5][0] && parseYmd(weeks[5][0]).getMonth() !== a.getMonth()) weeks.pop();
+  return html`<div class="cal-month" role="grid" aria-label="${MONTH_LONG[a.getMonth()]} ${a.getFullYear()}">
+    <div class="cal-dows" role="row">${DOW_SHORT.map((d) => html`<span role="columnheader">${d}</span>`)}</div>
+    ${weeks.map((wk) => html`<div class="cal-week" role="row">${wk.map((d) => {
+      const date = parseYmd(d);
+      const list = days[d];
+      const blocked = list.find((i) => i.kind === 'blocked');
+      const shown = list.filter((i) => i.kind !== 'blocked');
+      const cls = ['cal-cell', date.getMonth() !== a.getMonth() ? 'is-out' : '', d === td ? 'is-today' : '', d < td ? 'is-past' : '', blocked ? 'is-blocked' : '', ui.sel === d ? 'is-sel' : '', date.getDay() === 0 || date.getDay() === 6 ? 'is-weekend' : ''].filter(Boolean).join(' ');
+      return html`<div class="${cls}" role="gridcell" data-act="cal-day" data-day="${d}" data-cal-drop="${d}" tabindex="0" aria-label="${fmtDay(d)}${shown.length ? `, ${shown.length} item${shown.length > 1 ? 's' : ''}` : ''}">
+        <span class="cal-num num">${date.getDate()}</span>
+        ${blocked ? html`<span class="cal-blocked">${blocked.title}</span>` : ''}
+        <div class="cal-items">${shown.slice(0, 3).map((i) => itemChip(i, d))}${shown.length > 3 ? html`<span class="cal-more">+${shown.length - 3} more</span>` : ''}</div>
+      </div>`;
+    })}</div>`)}
+  </div>`;
+}
+
+function weekView(items, td) {
+  const mon = startOfWeek(anchor());
+  const days = byDay(items, ymd(mon), 7);
+  return html`<div class="cal-weekcols">${Object.entries(days).map(([d, list]) => {
+    const date = parseYmd(d);
+    const blocked = list.find((i) => i.kind === 'blocked');
+    const shown = list.filter((i) => i.kind !== 'blocked');
+    return html`<section class="cal-col ${d === td ? 'is-today' : ''} ${d < td ? 'is-past' : ''} ${ui.sel === d ? 'is-sel' : ''}" data-act="cal-day" data-day="${d}" data-cal-drop="${d}">
+      <header><span class="dow">${DOW_SHORT[(date.getDay() + 6) % 7]}</span><span class="cal-num num">${date.getDate()}</span></header>
+      ${blocked ? html`<span class="cal-blocked">${blocked.title}</span>` : ''}
+      <div class="cal-items">${shown.map((i) => itemChip(i, d, { full: true }))}</div>
+      ${shown.length ? '' : html`<p class="muted tiny">Free</p>`}
+    </section>`;
+  })}</div>`;
+}
+
+function agendaView(items, td) {
+  const from = ymd(anchor());
+  const days = byDay(items, from, 45);
+  for (const [d, l] of Object.entries(days)) days[d] = l.filter((i) => i.kind !== 'blocked' && (i.start === d || d === from));
+  const rows = Object.entries(days).filter(([, l]) => l.length);
+  if (!rows.length) return html`<div class="pin-empty"><p class="muted">Nothing in the next 45 days.</p><button type="button" class="btn small" data-act="cal-new">${icon('plus')} Event</button></div>`;
+  return html`<ol class="cal-agenda">${rows.map(([d, list]) => {
+    const date = parseYmd(d);
+    return html`<li class="${d === td ? 'is-today' : ''}">
+      <button type="button" class="ag-day" data-act="cal-day" data-day="${d}"><span class="dow">${DOW_SHORT[(date.getDay() + 6) % 7]}</span><span class="cal-num num">${date.getDate()}</span><span class="mon">${MONTH_LONG[date.getMonth()].slice(0, 3)}</span></button>
+      <div class="ag-items">${list.filter((i) => i.kind !== 'blocked').map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}">
+        <i class="kdot k-${i.kind}"></i><span class="num ag-time">${hm(i) || (i.start !== i.end ? `${fmtDay(i.start)} – ${fmtDay(i.end)}` : 'All day')}</span><span class="ag-title">${i.title}</span>${i.calName ? html`<span class="muted tiny">${i.calName}</span>` : ''}</button>`)}</div>
+    </li>`;
+  })}</ol>`;
+}
+
+function dayPanel(items, d) {
+  const list = (byDay(items, d, 1)[d] || []);
+  return html`<aside class="cal-side" aria-label="${fmtDay(d)}">
+    <div class="row-between"><h4>${fmtDay(d)}</h4><button type="button" class="icon-btn small" data-act="cal-day-close" aria-label="Close">${icon('x')}</button></div>
+    <form class="quick-add" data-form="cal-quick" data-day="${d}"><input name="q" class="ghost" placeholder="Add: 18:00 Dinner" aria-label="New event on ${fmtDay(d)}" autocomplete="off"></form>
+    ${list.length ? html`<div class="day-list">${list.map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}">
+      <i class="kdot k-${i.kind}"></i><span class="num ag-time">${hm(i) || 'All day'}</span><span class="ag-title">${i.title}</span></button>`)}</div>` : html`<p class="muted small">Nothing yet. Type above and press Enter.</p>`}
+  </aside>`;
+}
+
 export function calendarPanel(ctx, params) {
-  if (params[0] && /^\d{4}-\d{2}-\d{2}$/.test(params[0])) { ui.date = params[0]; params.length = 0; }
+  if (params[0] && /^\d{4}-\d{2}-\d{2}$/.test(params[0])) { ui.date = params[0]; ui.sel = params[0]; params.length = 0; }
+  const items = datedItems(ctx.doc, ctx.ext);
   const e = ui.editing ? store.get('events', ui.editing) : null;
   const goals = store.list('goals'); const projects = store.list('projects'); const places = store.list('places');
   const side = e && !e.deletedAt ? html`<aside class="cal-side" aria-label="Edit event">
       <div class="row-between"><h4>Event</h4><button type="button" class="icon-btn small" data-act="cal-close-edit" aria-label="Close">${icon('x')}</button></div>
       ${field('events', e, 'title', { cls: 'title-input', label: 'Title' })}
       <label>Kind ${select('events', e, 'kind', KINDS)}</label>
-      <label>From ${field('events', e, 'start', { type: 'date' })}</label>
-      <label>To ${field('events', e, 'end', { type: 'date' })}</label>
+      <div class="row"><label>From ${field('events', e, 'start', { type: 'date' })}</label>
+      <label>To ${field('events', e, 'end', { type: 'date' })}</label></div>
       <label class="check-label"><input type="checkbox" data-act="cal-allday" data-id="${e.id}" ${e.allDay ? raw('checked') : ''}> All day</label>
       ${e.allDay ? '' : html`<div class="row"><label>Start ${field('events', e, 'startTime', { type: 'time' })}</label><label>End ${field('events', e, 'endTime', { type: 'time' })}</label></div>`}
       <label>Place ${select('events', e, 'placeId', [['', '—'], ...places.map((p) => [p.id, p.name])])}</label>
       <label>Goal ${select('events', e, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])])}</label>
       <label>Project ${select('events', e, 'projectId', [['', '—'], ...projects.map((p) => [p.id, p.title])])}</label>
       <label>Notes ${textarea('events', e, 'notes', { rows: 3 })}</label>
-      <div class="row"><button type="button" class="btn small" data-act="cal-ics" data-id="${e.id}">${icon('download')} Download .ics</button>
+      <div class="row"><button type="button" class="btn small" data-act="cal-ics" data-id="${e.id}">${icon('download')} .ics</button>
       <button type="button" class="btn small btn-danger" data-act="cal-delete" data-id="${e.id}">${icon('trash-2')} Delete</button></div>
-    </aside>` : '';
-  const body = html`<div class="cal-wrap ${side ? 'with-side' : ''}"><div class="cal" data-keep="calendar" data-calendar><p class="muted">Loading the calendar…</p></div>${side}</div>`;
+    </aside>` : ui.sel ? dayPanel(items, ui.sel) : '';
+  const td = ymd(new Date());
+  const v = view();
+  const main = v === 'week' ? weekView(items, td) : v === 'agenda' ? agendaView(items, td) : monthView(items, td);
+  const body = html`${toolbar()}<div class="cal-wrap ${side ? 'with-side' : ''}"><div class="cal" data-calendar>${main}</div>${side}</div>`;
   const actionsHtml = html`<button type="button" class="btn small" data-act="cal-new">${icon('plus')} Event</button>`;
-  return panelShell({ title: 'Calendar', sub: 'Drag to move · stretch to change length · click a day to add', body, actionsHtml, wide: true });
+  return panelShell({ title: 'Calendar', sub: 'Click a day to add · drag an event to move it', body, actionsHtml, wide: true });
 }
 
-let cal = null;
-let calEl = null;
-let fcReady = null;
-function loadFullCalendar() {
-  if (fcReady) return fcReady;
-  for (const href of LIBS.fullcalendarCss) {
-    if (!document.querySelector(`link[href="${href}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.append(l); }
-  }
-  fcReady = loadScript(LIBS.temporal).then(() => loadScript(LIBS.fullcalendar)).then(() => loadScript(LIBS.fullcalendarTheme));
-  fcReady.catch(() => { fcReady = null; });
-  return fcReady;
-}
-
-function toFc(items, colors) {
-  return items.map((i) => {
-    const c = i.color || colors[i.kind] || '#868E96';
-    if (i.kind === 'blocked') return { id: i.id, title: i.title, start: i.start, end: ymd(addDays(parseYmd(i.end || i.start), 1)), allDay: true, display: 'background', color: '#9AA0A6', extendedProps: { ref: i.ref } };
-    const allDay = i.allDay || !i.startTime;
-    return {
-      id: i.id, title: i.title, allDay,
-      start: allDay ? i.start : `${i.start}T${i.startTime}`,
-      end: allDay ? ymd(addDays(parseYmd(i.end || i.start), 1)) : `${i.end || i.start}T${i.endTime || i.startTime}`,
-      color: c, backgroundColor: c, borderColor: c, textColor: '#fff',
-      editable: i.ref.coll === 'events' || i.ref.coll === 'reminders' || i.ref.coll === 'milestones' || i.ref.coll === 'projects',
-      durationEditable: i.ref.coll === 'events',
-      classNames: i.done ? ['is-done'] : [],
-      extendedProps: { ref: i.ref, where: i.where, calName: i.calName },
-    };
+/* Drag an event onto another day (mouse; on a phone, open it and change the date). */
+let drag = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('dragstart', (e) => {
+    const el = e.target.closest?.('[data-cal-drag]');
+    if (!el) return;
+    const [coll, id, start] = el.dataset.calDrag.split(':');
+    drag = { coll, id, start };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
   });
-}
-
-function dropped(info) {
-  const { ref } = info.event.extendedProps;
-  const s = info.event.start; const e = info.event.end;
-  const startYmd = ymd(s);
-  if (ref.coll === 'events') {
-    const allDay = info.event.allDay;
-    const endYmd = e ? ymd(allDay ? addDays(e, -1) : e) : startYmd;
-    const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    store.update('events', ref.id, { start: startYmd, end: endYmd, allDay, startTime: allDay ? null : hm(s), endTime: allDay ? null : (e ? hm(e) : null) });
-  } else if (ref.coll === 'reminders') store.update('reminders', ref.id, { due: startYmd });
-  else if (ref.coll === 'milestones') store.update('milestones', ref.id, { due: startYmd });
-  else if (ref.coll === 'projects') store.update('projects', ref.id, { deadline: startYmd });
-  toast(`Moved to ${fmtDay(startYmd)}`);
-}
-
-/** After the panel is drawn: build or refresh the calendar. */
-export async function mountCalendar(root, ctx) {
-  const el = root.querySelector('[data-calendar]');
-  if (!el) { if (cal) { cal.destroy(); cal = null; calEl = null; } return; }
-  const events = toFc(datedItems(ctx.doc, ctx.ext), ctx.settings.eventColors || {});
-  if (cal && calEl === el) { cal.removeAllEvents(); cal.addEventSource(events); if (ui.date) { cal.gotoDate(ui.date); ui.date = null; } return; }
-  try {
-    await loadFullCalendar();
-  } catch (e) {
-    el.innerHTML = `<p class="warn">The calendar couldn't load (${e.message}). Check your connection; your events are safe.</p>`;
-    return;
-  }
-  if (!el.isConnected) return;
-  if (cal) cal.destroy();
-  el.innerHTML = '';
-  const narrow = window.matchMedia('(max-width: 699px)').matches;
-  cal = new window.FullCalendar.Calendar(el, {
-    initialView: narrow ? 'listMonth' : ui.view,
-    initialDate: ui.date || undefined,
-    firstDay: 1,
-    locale: 'en-gb',
-    height: 'auto',
-    weekNumbers: true,
-    nowIndicator: true,
-    eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-    slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-    headerToolbar: { start: 'prev,next today', center: 'title', end: 'dayGridMonth,timeGridWeek,listMonth,multiMonthYear' },
-    buttonText: { today: 'Today', dayGridMonth: 'Month', timeGridWeek: 'Week', listMonth: 'List', multiMonthYear: 'Year' },
-    editable: true,
-    selectable: true,
-    events,
-    datesSet: (info) => { ui.view = info.view.type; },
-    select: (info) => {
-      const allDay = info.allDay;
-      const startYmd = ymd(info.start);
-      const endYmd = ymd(allDay ? addDays(info.end, -1) : info.end);
-      const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const ev = newEvent(startYmd, { end: endYmd, allDay, startTime: allDay ? null : hm(info.start), endTime: allDay ? null : hm(info.end) });
-      ui.editing = ev.id;
-      cal.unselect();
-      requestAnimationFrame(() => { const t = document.querySelector('.cal-side .title-input'); t?.focus(); t?.select(); });
-    },
-    eventClick: (info) => {
-      info.jsEvent.preventDefault();
-      const { ref } = info.event.extendedProps;
-      if (ref.coll === 'events') { ui.editing = ref.id; document.dispatchEvent(new CustomEvent('atlas:redraw')); }
-      else if (ref.coll === 'reminders') location.hash = `#/reminders/${ref.id}`;
-      else if (ref.coll === 'milestones') { const m = store.get('milestones', ref.id); if (m) location.hash = `#/goal/${m.goalId}`; }
-      else if (ref.coll === 'projects') location.hash = `#/project/${ref.id}`;
-      else if (ref.coll === 'blocked') location.hash = '#/settings/blocked';
-      else if (ref.coll === 'linked') { const e = info.event; toast(`${e.title}${e.allDay ? '' : ` · ${String(e.start.getHours()).padStart(2, '0')}:${String(e.start.getMinutes()).padStart(2, '0')}`}${e.extendedProps.where ? ` · ${e.extendedProps.where}` : ''} (from ${e.extendedProps.calName}; change it in that calendar)`, { ms: 6000 }); }
-    },
-    eventDrop: dropped,
-    eventResize: dropped,
+  document.addEventListener('dragover', (e) => {
+    if (!drag) return;
+    const cell = e.target.closest('[data-cal-drop]');
+    if (!cell) return;
+    e.preventDefault();
+    document.querySelectorAll('.drop-on').forEach((x) => x !== cell && x.classList.remove('drop-on'));
+    cell.classList.add('drop-on');
   });
-  cal.render();
-  calEl = el;
-  ui.date = null;
+  document.addEventListener('drop', (e) => {
+    if (!drag) return;
+    const cell = e.target.closest('[data-cal-drop]');
+    if (cell) { e.preventDefault(); moveItem(drag, cell.dataset.calDrop); }
+  });
+  document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.drop-on').forEach((x) => x.classList.remove('drop-on')); });
 }
+
+export function moveItem({ coll, id, start }, to) {
+  if (!to || to === start) return;
+  const delta = Math.round((parseYmd(to) - parseYmd(start)) / 86400000);
+  if (coll === 'events') {
+    const ev = store.get('events', id); if (!ev) return;
+    const before = { start: ev.start, end: ev.end };
+    store.update('events', id, { start: ymd(addDays(parseYmd(ev.start), delta)), end: ymd(addDays(parseYmd(ev.end || ev.start), delta)) });
+    toast(`Moved to ${fmtDay(to)}`, { undo: () => store.update('events', id, before) });
+  } else {
+    const key = coll === 'projects' ? 'deadline' : 'due';
+    const rec = store.get(coll, id); if (!rec) return;
+    const was = rec[key];
+    store.update(coll, id, { [key]: to });
+    toast(`Moved to ${fmtDay(to)}`, { undo: () => store.update(coll, id, { [key]: was }) });
+  }
+  document.dispatchEvent(new CustomEvent('atlas:redraw'));
+}
+
+/** Kept for main.js: the calendar draws itself with the panel now. */
+export function mountCalendar() {}
 export { fmtDate };

@@ -5,7 +5,7 @@ import * as store from '../modules/store.js';
 import { COLLECTIONS } from '../modules/merge.js';
 import { panelShell, field, select, chip, act, toast, confirmBox } from '../modules/ui.js';
 import { setThemePref, getThemePref } from '../modules/theme.js';
-import { pairingLink, state as syncState, syncNow, rpc, getSecret, makeSecret } from '../modules/sync.js';
+import { pairingLink, state as syncState, syncNow, rpc, getSecret, makeSecret, boardCode, joinWithLink } from '../modules/sync.js';
 import { SOURCES, source, refreshSources, ago, loading } from '../modules/sources.js';
 import { SUPABASE_URL, APPS } from '../modules/config.js';
 import { fmtDate } from '../modules/dates.js';
@@ -32,6 +32,12 @@ act('layout-reset', async () => {
   const before = store.getDoc().layout.pins;
   store.setLayout({ pins: {} });
   toast('Board layout reset', { undo: () => store.setLayout({ pins: before }) });
+});
+act('form-pair-paste', (f, v, input) => {
+  if (!joinWithLink(v)) { toast(v ? 'That link is not a pairing link, or this board already uses it.' : 'Paste the link first.'); return; }
+  input.value = ''; ui.code = '';
+  toast('Joined. Merging this screen into that board…');
+  syncNow().finally(() => location.reload());
 });
 act('copy-pair', async () => {
   try { await navigator.clipboard.writeText(pairingLink()); toast('Link copied. Open it on your other device (AirDrop it to yourself).'); } catch { ui.showSecret = true; }
@@ -147,6 +153,7 @@ export function settingsPanel(ctx, params) {
         <label>Refresh other apps every (minutes) <input class="ghost w-s" type="number" min="5" max="240" data-edit="settings::refreshMinutes" data-type="number" value="${s.refreshMinutes}"></label>
       </div></section>`;
   } else if (sec === 'devices') {
+    if (!ui.code) boardCode().then((c) => { ui.code = c; document.dispatchEvent(new CustomEvent('atlas:redraw')); }).catch(() => {});
     body = html`<section class="block"><h4>Your devices</h4>
       <p>Atlas has no login. Your Mac, iPhone and iPad share one long secret code that only they know; the cloud keeps only a fingerprint of it.</p>
       <ol class="steps"><li>On this device, copy the link below.</li><li>Send it to yourself (AirDrop, Notes, a message to yourself).</li><li>Open it on the other device: it joins this Atlas, and anything it had is merged in.</li></ol>
@@ -154,6 +161,11 @@ export function settingsPanel(ctx, params) {
         <button type="button" class="btn" data-act="show-pair">${ui.showSecret ? 'Hide' : 'Show'} the link</button></div>
       ${ui.showSecret ? html`<input class="input mono" readonly value="${pairingLink()}" aria-label="Pairing link" onclick="this.select()">` : ''}
       <p class="warn small">Anyone with this link can see and change your Atlas. Send it only to yourself.</p></section>
+      <section class="block"><h4>This board</h4>
+        <p>Board code: <b class="mono" data-board-code>${ui.code || '…'}</b></p>
+        <p class="muted small">Every screen that shows the same code shows the same Atlas. Safari, an app in the Dock and a home-screen icon each keep their own copy: if two of them show different things, they are two boards. Paste the link from the board you want to keep:</p>
+        <form class="row" data-form="pair-paste"><input name="q" class="input" placeholder="Paste a pairing link" aria-label="Pairing link from another device" autocomplete="off"><button class="btn" type="submit">Join</button></form>
+      </section>
       <section class="block"><h4>Sync</h4><p>Status: <b>${syncState.status}</b>${syncState.lastSyncAt ? ` · last ${ago(syncState.lastSyncAt)}` : ''}${syncState.error ? html` · <span class="warn">${syncState.error}</span>` : ''}</p>
         <button type="button" class="btn" data-act="sync-now">${icon('refresh-cw')} Sync now</button></section>`;
   } else if (sec === 'connections') {
@@ -228,7 +240,7 @@ export function settingsPanel(ctx, params) {
   } else {
     body = html`<p><b>Atlas</b> ${VERSION}</p><p class="muted small">Sync: ${syncState.status}${syncState.lastSyncAt ? ` · ${ago(syncState.lastSyncAt)}` : ''}</p>
       <p class="muted small">Keyboard: ⌘K or / to search and create · n new reminder · g then h/m/r/o/p/l/c/n/s to jump · Esc to close.</p>
-      <p class="muted small">Maps © OpenStreetMap contributors, © CARTO. Icons: Lucide. Calendar: FullCalendar.</p>`;
+      <p class="muted small">Maps © OpenStreetMap contributors. Icons: Lucide.</p>`;
   }
   const nav = html`<nav class="set-nav" aria-label="Settings sections">${SECTIONS.map(([k, t]) => html`<button type="button" class="${sec === k ? 'on' : ''}" aria-current="${sec === k ? 'page' : 'false'}" data-act="set-section" data-value="${k}">${t}</button>`)}</nav>`;
   return panelShell({ title: 'Settings', body: html`<div class="settings">${nav}<div class="set-body">${body}</div></div>`, wide: true });

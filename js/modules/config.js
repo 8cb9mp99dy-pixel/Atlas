@@ -15,12 +15,4 @@ export const APPS = {
 export const LIBS = {
   leafletJs: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
   leafletCss: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
-  temporal: 'https://cdn.jsdelivr.net/npm/temporal-polyfill@1.0.9/global.js',
-  fullcalendar: 'https://cdn.jsdelivr.net/npm/fullcalendar@7.1.5/all/global.js',
-  fullcalendarTheme: 'https://cdn.jsdelivr.net/npm/fullcalendar@7.1.5/themes/classic/global.js',
-  fullcalendarCss: [
-    'https://cdn.jsdelivr.net/npm/fullcalendar@7.1.5/skeleton.css',
-    'https://cdn.jsdelivr.net/npm/fullcalendar@7.1.5/themes/classic/theme.css',
-    'https://cdn.jsdelivr.net/npm/fullcalendar@7.1.5/themes/classic/palette.css',
-  ],
 };

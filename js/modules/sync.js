@@ -39,6 +39,28 @@ export function pairingLink() {
   return `${base}#pair=${getSecret()}`;
 }
 
+let codeCache = null;
+/** A short name for this board (the first letters of its fingerprint): two screens showing the
+ * same code share one Atlas. Resolves to e.g. "3DC5-70". */
+export async function boardCode() {
+  const sec = getSecret();
+  if (codeCache && codeCache[0] === sec) return codeCache[1];
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sec));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  codeCache = [sec, `${hex.slice(0, 4)}-${hex.slice(4, 6)}`];
+  return codeCache[1];
+}
+/** Joins the Atlas of a pasted pairing link (or bare code). → true when it changed. */
+export function joinWithLink(text) {
+  const m = /(?:pair=)?([A-Za-z0-9_-]{40,})/.exec(String(text || '').trim());
+  if (!m) return false;
+  if (localStorage.getItem(SECRET_KEY) === m[1]) return false;
+  localStorage.setItem(SECRET_KEY, m[1]);
+  localStorage.removeItem(SEEN_KEY);
+  markDirty();
+  return true;
+}
+
 /** Reads #pair=… from the address once, keeps the secret, and cleans the address. */
 export function takePairingFromHash() {
   const m = /[#&]pair=([A-Za-z0-9_-]{32,})/.exec(location.hash);

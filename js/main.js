@@ -8,12 +8,12 @@ import { parseHash, go } from './modules/router.js';
 import { applyTheme, watchSystemTheme, getThemePref, setThemePref } from './modules/theme.js';
 import { startSync, onState, state as syncState, takePairingFromHash, syncNow } from './modules/sync.js';
 import { onSources, source, refreshSources } from './modules/sources.js';
-import { onImages, thumbUrl, retryUploads } from './modules/images.js';
+import { onImages, thumbUrl, retryUploads, pickImages, addImage } from './modules/images.js';
 import { setHidden } from './modules/money.js';
 import { ymd, parseCapture } from './modules/dates.js';
 const today = () => ymd(new Date());
 import { actions, act, applyEdit, toast, removeWithUndo } from './modules/ui.js';
-import { PINS, notePin, NOTE_TINTS } from './pins/pins.js';
+import { PINS, NOTE_TINTS } from './pins/pins.js';
 import { placePins, pinFrame, wireBoard, boardHeight, isDragging } from './modules/board.js';
 import { drawMap } from './modules/map.js';
 import { seed } from './modules/seed.js';
@@ -46,7 +46,7 @@ function ctx() {
 
 /* ---------- Keeping the field you are in across a redraw ---------- */
 const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture', 'data-claude-input'];
-const SCROLLERS = '.panel-body, .pin-body, .kcards';
+const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
   if (!el || el === document.body) return null;
@@ -59,7 +59,7 @@ function keyOf(el) {
 }
 function scrollKey(e) { const p = e.closest('[data-pin]'); return `${p ? p.dataset.pin : 'panel'}|${e.className}|${e.closest('[data-col]')?.dataset.col || ''}`; }
 function remember(root) {
-  const scrolls = [...root.querySelectorAll(SCROLLERS)].map((e) => [scrollKey(e), e.scrollTop]);
+  const scrolls = [...root.querySelectorAll(SCROLLERS)].map((e) => [scrollKey(e), e.scrollTop, e.scrollLeft]);
   const a = document.activeElement;
   if (!a || !root.contains(a)) return { scrolls };
   const typing = a.matches('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea');
@@ -73,7 +73,7 @@ function remember(root) {
 }
 function restore(root, m) {
   const all = [...root.querySelectorAll(SCROLLERS)];
-  for (const [k, top] of m.scrolls) { const e = all.find((x) => scrollKey(x) === k); if (e) e.scrollTop = top; }
+  for (const [k, top, left] of m.scrolls) { const e = all.find((x) => scrollKey(x) === k); if (e) { e.scrollTop = top; e.scrollLeft = left; } }
   if (!m.key) return;
   const el = safe(() => root.querySelector(m.key));
   if (!el || el === document.activeElement) return;
@@ -99,7 +99,7 @@ function patch(root, markup) {
 /* ---------- The board ---------- */
 function visiblePins(doc) {
   const hidden = new Set(doc.layout.hidden || []);
-  return [...PINS.filter((p) => !hidden.has(p.id)), ...store.list('notes').map(notePin)];
+  return PINS.filter((p) => !hidden.has(p.id));
 }
 function renderBoard(c) {
   const pins = visiblePins(c.doc);
@@ -323,6 +323,14 @@ act('note-tint', (el) => {
   store.update('notes', n.id, { tint: NOTE_TINTS[(NOTE_TINTS.indexOf(n.tint) + 1) % NOTE_TINTS.length] });
 });
 act('note-delete', (el) => removeWithUndo('notes', el.dataset.id, 'Note removed'));
+act('note-pic', async (el) => {
+  const files = await pickImages({ multiple: true });
+  for (const f of files.slice(0, 4)) {
+    try { await addImage(f, 'note', el.dataset.id); } catch (e) { toast(e.message); }
+  }
+  scheduleRender();
+});
+act('note-pic-remove', (el) => removeWithUndo('images', el.dataset.id, 'Picture removed'));
 act('toggle-amounts', () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }));
 act('cap-type', (el) => { topUi.type = el.dataset.value; $('#topbar')._html = ''; requestAnimationFrame(() => $('[data-capture]')?.focus()); });
 document.addEventListener('atlas:act', (e) => { actions[e.detail]?.(document.body); scheduleRender(); });

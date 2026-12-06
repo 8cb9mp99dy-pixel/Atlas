@@ -3,12 +3,11 @@
 import { html, raw, icon } from '../modules/dom.js';
 import { fmtMoney, fmtPct, monthSummary } from '../modules/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
-import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, nextTrip, placeOfTheDay } from '../modules/select.js';
-import { ring, sparkline, bars } from '../modules/ui.js';
+import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips } from '../modules/select.js';
+import { ring, sparkline, bars, carousel } from '../modules/ui.js';
 import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
-import { news } from '../modules/news.js';
-import { newsRow } from '../views/news.js';
+import { newsCard } from '../views/news.js';
 import { MORE_PINS } from './more.js';
 import { weather, weatherKind } from '../modules/weather.js';
 
@@ -189,40 +188,46 @@ export const PINS = [
     body(ctx) {
       const active = alive(ctx.doc.goals).filter((g) => g.status === 'active' || !g.status);
       const pinned = active.filter((g) => g.pinned);
-      const list = (pinned.length ? pinned : active).slice(0, 4);
+      const list = [...pinned, ...active.filter((g) => !g.pinned)].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.targetDate || '9').localeCompare(String(b.targetDate || '9'))).slice(0, 10);
       const pockets = ctx.src('trackr').payload?.pockets || [];
       if (!list.length) return html`<div class="pin-empty"><p class="muted">What are you working towards?</p><button type="button" class="btn small" data-act="new-goal">${icon('plus')} New goal</button></div>`;
-      return html`<ul class="goal-list">${list.map((g) => {
+      return carousel(list.map((g) => {
         const p = goalProgress(ctx.doc, g, pockets);
         const t = ctx.thumb(g.coverId);
-        return html`<li><a href="#/goal/${g.id}" class="goal-row">
-          <span class="goal-cover" style="${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">${t ? '' : icon('target')}</span>
-          <span class="goal-txt"><b>${g.title}</b>
+        const left = g.targetDate ? daysBetween(parseYmd(ctx.td), parseYmd(g.targetDate)) : null;
+        return html`<a href="#/goal/${g.id}" class="slide-card ${t ? 'has-photo' : ''}">
+          <span class="slide-photo" style="${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">${t ? '' : html`${icon('target')}<span class="tiny">Add a photo in the goal</span>`}</span>
+          <span class="slide-txt"><b class="slide-title">${g.title}</b>
             <span class="progress"><i style="width:${Math.round(p * 100)}%"></i></span>
-            <span class="muted small">${Math.round(p * 100)}%${g.targetDate ? ` · by ${fmtDate(g.targetDate)}` : ''}</span></span>
-        </a></li>`;
-      })}</ul>`;
+            <span class="muted small">${Math.round(p * 100)}%${g.targetDate ? ` · ${left != null && left >= 0 ? `${left} days left` : `by ${fmtDate(g.targetDate)}`}` : ''}</span></span>
+        </a>`;
+      }), { label: 'Goals', id: 'goals' });
     },
   },
   {
-    id: 'trips', title: 'Next trip', kind: 'polaroid', icon: 'plane',
-    tools: () => html`<a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
+    id: 'trips', title: 'Next trips', icon: 'plane',
+    tools: () => html`<button type="button" class="icon-btn small" data-act="new-place" aria-label="Add a place">${icon('plus')}</button>
+      <a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
     body(ctx) {
-      const next = nextTrip(ctx.doc, ctx.td);
-      const place = next?.place || placeOfTheDay(ctx.doc, ctx.td);
-      const imgId = place?.coverId;
-      const t = ctx.thumb(imgId);
-      const photo = html`<a class="polaroid-photo" href="${place ? `#/place/${place.id}` : '#/places'}" style="${t ? `background-image:url('${t}')` : ''}">${t ? '' : icon(place ? 'map-pin' : 'map')}</a>`;
-      if (next) {
-        const going = next.days <= 0;
-        return html`${photo}<p class="hand caption">${next.event.title}</p>
-          <p class="muted small">${going ? 'Happening now' : next.days === 1 ? 'Tomorrow' : `In ${next.days} days`} · ${fmtDay(next.event.start)}${next.event.end && next.event.end !== next.event.start ? ` – ${fmtDay(next.event.end)}` : ''}</p>`;
-      }
-      if (place) {
-        return html`${photo}<p class="hand caption">Someday: ${place.name}</p>
-          <a class="btn small" href="#/place/${place.id}?go=1">${icon('calendar')} When could I go?</a>`;
-      }
-      return html`${photo}<p class="hand caption">Where to next?</p><button type="button" class="btn small" data-act="new-place">${icon('plus')} Add a place</button>`;
+      const trips = upcomingTrips(ctx.doc, ctx.td);
+      if (!trips.length) return html`<div class="pin-empty"><span class="slide-photo empty">${icon('map')}</span><p><b>Where to next?</b></p><button type="button" class="btn small" data-act="new-place">${icon('plus')} Add a place</button></div>`;
+      return carousel(trips.map((t) => {
+        const img = ctx.thumb(t.place?.coverId);
+        const href = t.place ? `#/place/${t.place.id}` : `#/calendar/${t.start}`;
+        let when;
+        if (t.start) when = `${t.days <= 0 ? 'Happening now' : t.days === 1 ? 'Tomorrow' : `In ${t.days} days`} · ${fmtDay(t.start)}${t.end && t.end !== t.start ? ` – ${fmtDay(t.end)}` : ''}`;
+        else if (t.status === 'wishlist') when = 'Someday';
+        else when = `${t.status === 'booked' ? 'Booked' : 'Planned'} · no dates yet`;
+        const where = t.place ? [t.place.city !== t.place.name ? t.place.city : '', t.place.country].filter(Boolean).join(', ') : '';
+        return html`<div class="slide-card trip ${img ? 'has-photo' : ''}">
+          <a class="slide-photo" href="${href}" style="${img ? `background-image:url('${img}')` : ''}">${img ? '' : icon(t.status === 'wishlist' ? 'map-pin' : 'plane')}
+            ${t.start && t.days > 0 ? html`<span class="slide-badge num">${t.days} d</span>` : t.status !== 'wishlist' ? html`<span class="slide-badge">${t.status === 'booked' ? 'Booked' : 'Planned'}</span>` : ''}</a>
+          <span class="slide-txt"><a class="slide-title" href="${href}">${t.title}</a>
+            <span class="muted small">${when}${where ? ` · ${where}` : ''}</span>
+            ${!t.start && t.place ? html`<a class="btn small" href="#/place/${t.place.id}?go=1">${icon('calendar')} ${t.status === 'wishlist' ? 'When could I go?' : 'Pick the dates'}</a>` : ''}
+            ${!img && t.place ? html`<button type="button" class="link-text small" data-act="place-cover" data-id="${t.place.id}">${icon('image')} Add a photo</button>` : ''}</span>
+        </div>`;
+      }), { label: 'Next trips', id: 'trips' });
     },
   },
   {
@@ -280,12 +285,7 @@ export const PINS = [
 PINS.push({
   id: 'news', title: 'News', icon: 'newspaper',
   tools: () => html`<a class="icon-btn small" href="#/news" aria-label="All news">${icon('chevron-right')}</a>`,
-  body() {
-    const n = news();
-    const items = (n.items || []).slice(0, 6);
-    if (!items.length) return html`<p class="muted small">${n.error || 'Loading the news…'}</p>`;
-    return html`<ul class="news-list news-grid">${items.map((it) => newsRow(it))}</ul>`;
-  },
+  body: () => newsCard(),
 });
 
 PINS.push(...MORE_PINS);
@@ -296,14 +296,32 @@ export function initials(name) {
 
 export const NOTE_TINTS = ['light', 'dark'];
 
-/** A sticky note: the text is edited right on the board. */
-export function notePin(n) {
-  return {
-    id: `note:${n.id}`, title: 'Note', kind: 'postit', icon: 'sticky-note', tint: n.tint === 'dark' ? 'dark' : 'light', label: `Note: ${String(n.text || '').slice(0, 40)}`,
-    tools: () => html`<button type="button" class="icon-btn small" data-act="note-tint" data-id="${n.id}" aria-label="Light or dark note">${raw('<span class="tint-dot"></span>')}</button>
-      <button type="button" class="icon-btn small" data-act="note-delete" data-id="${n.id}" aria-label="Delete note">${icon('trash-2')}</button>`,
-    body: () => html`<textarea class="note-text hand" data-edit="notes:${n.id}:text" aria-label="Note text" placeholder="Write anything…">${n.text || ''}</textarea>`,
-  };
+/** The wall of notes: your own notes, light or dark, each with pictures if you add some. */
+PINS.push({
+  id: 'notes', title: 'Notes', icon: 'sticky-note',
+  tools: () => html`<button type="button" class="icon-btn small" data-act="new-note" aria-label="New note">${icon('plus')}</button>`,
+  body(ctx) {
+    const notes = alive(ctx.doc.notes).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    if (!notes.length) return html`<div class="pin-empty"><p class="muted">Your wall is empty.</p><button type="button" class="btn small" data-act="new-note">${icon('plus')} New note</button></div>`;
+    return html`<div class="note-wall">${notes.map((n) => noteCard(n, ctx))}
+      <button type="button" class="note-new" data-act="new-note">${icon('plus')}<span>New note</span></button></div>`;
+  },
+});
+
+function noteCard(n, ctx) {
+  const pics = alive(ctx.doc.images).filter((i) => i.entity === 'note' && i.entityId === n.id);
+  return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''}" data-note="${n.id}">
+    ${pics.length ? html`<div class="note-pics n${Math.min(pics.length, 3)}">${pics.slice(0, 4).map((i) => {
+      const t = ctx.thumb(i.id);
+      return html`<span class="note-pic" style="${t ? `background-image:url('${t}')` : ''}"><button type="button" class="note-pic-x" data-act="note-pic-remove" data-id="${i.id}" aria-label="Remove picture">${icon('x')}</button></span>`;
+    })}</div>` : ''}
+    <textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Write anything…" rows="${Math.min(10, Math.max(2, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>
+    <div class="note-tools">
+      <button type="button" class="link-btn" data-act="note-pic" data-id="${n.id}" aria-label="Add a picture" title="Add a picture">${icon('image')}</button>
+      <button type="button" class="link-btn" data-act="note-tint" data-id="${n.id}" aria-label="Light or dark note" title="Light or dark">${raw('<span class="tint-dot"></span>')}</button>
+      <button type="button" class="link-btn" data-act="note-delete" data-id="${n.id}" aria-label="Delete note" title="Delete">${icon('trash-2')}</button>
+    </div>
+  </article>`;
 }
 
 export { daysBetween, addDays };

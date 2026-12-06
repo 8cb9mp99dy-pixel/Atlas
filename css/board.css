@@ -223,6 +223,50 @@
 }
 .note-text::placeholder { color: var(--muted); }
 
+/* ---------- Carousel (goals, trips): swipe, or the arrows ---------- */
+.carousel { position: relative; height: 100%; min-height: 0; }
+.car-track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 1rem; }
+.car-track::-webkit-scrollbar { display: none; }
+.car-slide { scroll-snap-align: start; min-width: 0; height: 100%; }
+.car-btn { position: absolute; top: calc(50% - 2.25rem); display: grid; place-items: center; width: 2rem; height: 2rem; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--text); box-shadow: var(--shadow-pin); cursor: pointer; opacity: 0; transition: opacity var(--dur) var(--ease); backdrop-filter: blur(8px); }
+.car-btn.prev { left: 0.5rem; } .car-btn.next { right: 0.5rem; }
+.carousel:hover .car-btn, .car-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .car-btn { display: none; } }
+.car-count { position: absolute; top: 0.5rem; right: 0.5rem; padding: 0.0625rem 0.4375rem; border-radius: 62rem; background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--muted); font-weight: 600; pointer-events: none; }
+.slide-card { display: flex; flex-direction: column; gap: 0.5rem; height: 100%; min-height: 0; color: inherit; text-decoration: none; }
+.slide-photo { position: relative; flex: 1; min-height: 4.5rem; display: grid; place-items: center; align-content: center; gap: 0.25rem; border-radius: 1rem; background: var(--card-2) center / cover no-repeat; color: var(--muted); text-decoration: none; overflow: hidden; }
+.slide-photo .icon { width: 1.75rem; height: 1.75rem; }
+.slide-photo.empty { width: 100%; min-height: 7rem; }
+.has-photo .slide-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.28)); }
+.slide-badge { position: absolute; left: 0.625rem; bottom: 0.625rem; z-index: 1; padding: 0.1875rem 0.625rem; border-radius: 62rem; background: var(--card); color: var(--text); font-size: 0.8rem; font-weight: 700; }
+.slide-txt { display: grid; gap: 0.1875rem; justify-items: start; flex: none; }
+.slide-title { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; color: inherit; text-decoration: none; line-height: 1.2; }
+.slide-txt .progress { width: 100%; }
+.link-text { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.link-text:hover { color: var(--text); }
+.pin[data-pin="goals"] .pin-body, .pin[data-pin="trips"] .pin-body { overflow: hidden; }
+
+/* ---------- Notes: a wall you write on ---------- */
+.note-wall { columns: 15rem auto; column-gap: 0.75rem; }
+.note, .note-new { break-inside: avoid; margin: 0 0 0.75rem; }
+.note { position: relative; display: grid; gap: 0.5rem; padding: 0.75rem 0.875rem 0.5rem; border-radius: 1.125rem; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.note.is-dark { background: var(--text); color: var(--card); }
+.note.is-dark .note-text { color: var(--card); }
+.note.is-dark .note-text::placeholder, .note.is-dark .note-tools { color: color-mix(in srgb, var(--card) 70%, transparent); }
+.note .note-text { min-height: 3rem; height: auto; field-sizing: content; max-height: 18rem; }
+.note-tools { display: flex; justify-content: flex-end; gap: 0.25rem; color: var(--muted); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.note:hover .note-tools, .note:focus-within .note-tools { opacity: 1; }
+@media (hover: none) { .note-tools { opacity: 1; } }
+.note-pics { display: grid; gap: 0.25rem; margin: -0.25rem -0.375rem 0; }
+.note-pics.n2 { grid-template-columns: 1fr 1fr; } .note-pics.n3 { grid-template-columns: 1fr 1fr; }
+.note-pic { position: relative; aspect-ratio: 4 / 3; border-radius: 0.75rem; background: var(--card) center / cover no-repeat; }
+.note-pics.n1 .note-pic { aspect-ratio: 16 / 10; }
+.note-pic-x { position: absolute; top: 0.25rem; right: 0.25rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; opacity: 0; }
+.note-pic:hover .note-pic-x, .note-pic-x:focus-visible { opacity: 1; }
+.note-pic-x .icon { width: 0.875rem; height: 0.875rem; }
+.note-new { display: flex; align-items: center; justify-content: center; gap: 0.375rem; width: 100%; min-height: 4.5rem; border: 1.5px dashed var(--hairline); border-radius: 1.125rem; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.note-new:hover { color: var(--text); border-color: var(--muted); }
+
 /* ---------- Phone and narrow windows: one column, board order ---------- */
 @media (max-width: 699px) {
   .topbar { grid-template-columns: auto 1fr; height: auto; padding: 0.5rem 0.75rem; padding-top: max(0.5rem, env(safe-area-inset-top)); gap: 0.5rem; }
@@ -239,6 +283,9 @@
   .mini-map { height: 13.75rem; }
   .polaroid-photo { min-height: 11.25rem; }
   .note-text { min-height: 6.875rem; }
+  .pin[data-pin="notes"] { max-height: none; }
+  .pin[data-pin="goals"], .pin[data-pin="trips"] { height: 22rem; }
+  .note-wall { columns: 2 9rem; }
 }
 @media (min-width: 700px) and (max-width: 1100px) {
   .hello { display: none; }
@@ -249,6 +296,25 @@
   .bar, .progress i { animation: none; }
 }
 .news-grid { grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr)); gap: 0.25rem 0.75rem; }
+.news-wrap { container-type: inline-size; }
+.news-card { display: grid; gap: 0.75rem; }
+.news-lead { display: grid; gap: 0.625rem; color: inherit; text-decoration: none; border-radius: 1rem; }
+.news-lead-img { width: 100%; aspect-ratio: 16 / 9; max-height: 15rem; object-fit: cover; border-radius: 1rem; background: var(--card-2); }
+.news-lead-txt { display: grid; gap: 0.3125rem; }
+.news-lead-txt .lbl { display: inline-flex; align-items: center; gap: 0.25rem; }
+.news-lead-txt .lbl .icon { width: 0.875rem; height: 0.875rem; }
+.news-lead-txt b { font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; }
+.news-lead-txt .news-sum { -webkit-line-clamp: 4; font-size: 0.92rem; }
+.news-lead:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
+.news-rest { align-content: start; }
+@container (min-width: 44rem) {
+  .news-card { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  .news-lead-img { aspect-ratio: 16 / 10; }
+}
+@container (min-width: 70rem) {
+  .news-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .news-rest { grid-template-columns: 1fr 1fr; }
+}
 .lbl .icon { width: 0.8125rem; height: 0.8125rem; vertical-align: -2px; }
 
 /* Weather */

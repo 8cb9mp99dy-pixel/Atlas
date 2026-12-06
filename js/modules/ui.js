@@ -137,3 +137,22 @@ export function bars(rows, { h = 70, labels = true } = {}) {
     <div class="bar-pair"><i class="bar a" style="height:${(Math.abs(r.a || 0) / max) * 100}%"></i><i class="bar b" style="height:${(Math.abs(r.b || 0) / max) * 100}%"></i></div>
     ${labels ? html`<span>${r.label}</span>` : ''}</div>`)}</div>`;
 }
+
+/* ---- Carousel: slides you swipe (scroll-snap) or step with the arrows. ---- */
+act('car-step', (el) => {
+  const track = el.closest('[data-carousel]')?.querySelector('.car-track');
+  if (!track) return;
+  const dir = +el.dataset.value || 1;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  track.scrollBy({ left: dir * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
+});
+/** slides: html strings. Arrows show when there is more than one. */
+export function carousel(slides, { label = 'Slides', id = '' } = {}) {
+  const many = slides.length > 1;
+  return html`<div class="carousel" data-carousel="${id}" role="region" aria-roledescription="carousel" aria-label="${label}">
+    <div class="car-track" tabindex="0">${slides.map((s, i) => html`<div class="car-slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${slides.length}">${s}</div>`)}</div>
+    ${many ? html`<button type="button" class="car-btn prev" data-act="car-step" data-value="-1" aria-label="Previous">${icon('chevron-left')}</button>
+    <button type="button" class="car-btn next" data-act="car-step" data-value="1" aria-label="Next">${icon('chevron-right')}</button>
+    <span class="car-count tiny">${slides.length}</span>` : ''}
+  </div>`;
+}

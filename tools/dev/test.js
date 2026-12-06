@@ -51,7 +51,7 @@ async function offline(context) {
     if (/api\.open-meteo\.com/.test(url)) return route.fulfill({ json: WEATHER, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (/api\.rss2json\.com/.test(url)) return route.fulfill({ json: NEWS, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (/example\.org\/img\//.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
-    if (/basemaps\.cartocdn\.com/.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
+    if (/tile\.openstreetmap\.org/.test(url)) return route.fulfill({ body: PNG, headers: { 'Content-Type': 'image/png' } });
     if (/supabase\.co\/functions\/v1\/atlas-sources/.test(url)) return route.fulfill({ json: DEMO, headers: { 'Access-Control-Allow-Origin': '*' } });
     const rpc = /supabase\.co\/rest\/v1\/rpc\/(\w+)/.exec(url);
     if (rpc) {

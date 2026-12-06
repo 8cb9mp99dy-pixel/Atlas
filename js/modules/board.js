@@ -27,6 +27,7 @@ export const DEFAULT_LAYOUT = {
   habits: { x: 6, y: 57, w: 6, h: 17 },
   focus: { x: 12, y: 57, w: 6, h: 17 },
   countdowns: { x: 18, y: 57, w: 6, h: 17 },
+  notes: { x: 0, y: 74, w: 24, h: 15 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */
