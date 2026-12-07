@@ -42,12 +42,16 @@ export function weather(place) {
   const c = read();
   return place && c.key === `${place.lat},${place.lng}` ? c : {};
 }
+let lastTry = 0; let lastKey = '';
 export async function refreshWeather(place, force = false) {
   if (!place || busy) return;
   const c = read();
   const key = `${place.lat},${place.lng}`;
   if (!force && c.key === key && Date.now() - c.at < FRESH) return;
+  // After a failed try, wait 2 minutes: the card asks at every redraw, and a redraw follows each try.
+  if (!force && lastKey === key && Date.now() - lastTry < 120000) return;
   if (navigator.onLine === false) return;
+  lastTry = Date.now(); lastKey = key;
   busy = true;
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lng}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7`;

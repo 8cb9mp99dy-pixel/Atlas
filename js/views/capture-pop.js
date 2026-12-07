@@ -22,7 +22,7 @@ const QUICK = [
   { t: 'New note on the wall', i: 'sticky-note', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-note' })) },
   { t: 'New goal', i: 'target', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-goal' })) },
   { t: 'Plan a trip', i: 'plane', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-place' })) },
-  { t: 'How was today? (journal)', i: 'notebook-pen', run: () => scrollToPin('journal') },
+  { t: 'How was today? (journal)', i: 'notebook-pen', run: () => go('journal') },
   { t: 'Learning', i: 'graduation-cap', run: () => scrollToPin('learning') },
   { t: 'Most important news', i: 'newspaper', run: () => go('news') },
   { t: 'Money this month', i: 'wallet', run: () => go('money') },
@@ -76,7 +76,7 @@ function pick(i) {
 if (typeof document !== 'undefined') {
   document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-capture]')) { st.sel = -1; refreshCapturePop(); } });
   document.addEventListener('input', (e) => { if (e.target.matches?.('[data-capture]')) { st.sel = -1; refreshCapturePop(); } });
-  document.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-capture]')) setTimeout(() => { if (!pop()?.contains(document.activeElement)) close(); }, 150); });
+  document.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-capture]')) setTimeout(() => { const a = document.activeElement; if (!pop()?.contains(a) && !a?.matches?.('[data-capture]')) close(); }, 150); });
   document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-cap-opt]'); if (b) { e.preventDefault(); pick(+b.dataset.capOpt); } });
   document.addEventListener('keydown', (e) => {
     if (!e.target.matches?.('[data-capture]') || !st.open) return;

@@ -120,3 +120,16 @@ export function pickImages({ multiple = false } = {}) {
     input.click();
   });
 }
+
+/** Full pictures for many ids at once (the journal export): { id: dataURL }. */
+export async function fetchFulls(ids) {
+  const out = {};
+  const need = [];
+  for (const id of ids) { if (fulls.has(id)) out[id] = fulls.get(id); else need.push(id); }
+  for (let i = 0; i < need.length; i += 20) {
+    const r = await rpc('atlas_get_images', { secret: getSecret(), ids: need.slice(i, i + 20) });
+    for (const [id, v] of Object.entries(r || {})) { fulls.set(id, v.data); out[id] = v.data; }
+  }
+  for (const id of ids) if (!out[id] && thumbs.has(id)) out[id] = thumbs.get(id);
+  return out;
+}

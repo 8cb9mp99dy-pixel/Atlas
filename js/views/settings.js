@@ -12,6 +12,7 @@ import { fmtDate } from '../modules/dates.js';
 import { KINDS } from './calendar.js';
 import { PINS } from '../pins/pins.js';
 import { deleteImageForGood } from '../modules/images.js';
+import { deleteVideo } from '../modules/media.js';
 import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
 
@@ -134,14 +135,15 @@ act('import-json', () => {
 });
 act('trash-restore', (el) => store.restore(el.dataset.coll, el.dataset.id));
 act('trash-purge', async (el) => {
+  const rec = store.get(el.dataset.coll, el.dataset.id);
   store.purge(el.dataset.coll, el.dataset.id);
-  if (el.dataset.coll === 'images') deleteImageForGood(el.dataset.id);
+  if (el.dataset.coll === 'images') { deleteImageForGood(el.dataset.id); if (rec && rec.kind === 'video') deleteVideo(rec.path); }
 });
 act('trash-empty', async () => {
   const all = trashRows();
   if (!all.length) return;
   if (!(await confirmBox(`Delete ${all.length} item${all.length > 1 ? 's' : ''} for good? This can't be undone.`, 'Empty Trash'))) return;
-  for (const r of all) { store.purge(r.coll, r.rec.id); if (r.coll === 'images') deleteImageForGood(r.rec.id); }
+  for (const r of all) { store.purge(r.coll, r.rec.id); if (r.coll === 'images') { deleteImageForGood(r.rec.id); if (r.rec.kind === 'video') deleteVideo(r.rec.path); } }
 });
 
 const feedUrl = () => `${SUPABASE_URL}/functions/v1/atlas-ics?token=${store.getDoc().settings.icsToken}`;

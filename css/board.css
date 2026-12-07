@@ -494,3 +494,70 @@
 .pin a, .pin button { cursor: pointer; }
 .pin :is(a, button):active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { .pin :is(a, button):active { transform: none; } }
+
+/* A pin drawn again keeps still: its bars, progress and markers don't replay their entrance. */
+.settled .bar, .settled .progress i, .settled .trip-marker, .settled .cat-bar i, .settled .gt-bar i { animation: none; }
+
+/* Focus: several timers */
+.focus { justify-items: stretch; }
+.ftimers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.ftimer { display: grid; grid-template-columns: auto 1fr; gap: 0.875rem; align-items: center; }
+.ftimer .focus-dial { width: 6.5rem; height: 6.5rem; }
+.ftimer .focus-time b { font-size: 1.35rem; }
+.ftimer.is-break .ring-fg { stroke: var(--muted); }
+.ftimer-side { display: grid; gap: 0.4rem; min-width: 0; }
+.ftimer-label { font-weight: 700; width: 100%; }
+.ftimer-adj { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.ftimer-adj .chip { min-width: 2.4rem; justify-content: center; }
+.ftimer-new { display: grid; gap: 0.375rem; }
+.ftimer-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.ftimer-form .input:first-child { flex: 1 1 8rem; }
+.ftimer-form .input.num { width: 5rem; }
+
+/* News on the board keeps one size whatever the stories: the lead always has its picture box,
+   titles are cut at the same number of lines, rows have one height, nothing pushes the card. */
+.pin[data-pin="news"] .pin-body { overflow: hidden; }
+.news-card .news-lead-img { aspect-ratio: 16 / 9; height: auto; }
+.news-lead-img.none { display: grid; place-items: center; color: var(--muted); }
+.news-lead-img.none .icon { width: 2rem; height: 2rem; }
+.news-lead-txt b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.news-lead-txt .news-sum { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.news-card .news-rest .news-row { height: 4.25rem; }
+.news-card .news-rest .news-img { width: 4.5rem; height: 3.25rem; flex: none; border-radius: 0.75rem; object-fit: cover; }
+.news-card .news-rest .news-txt b { -webkit-line-clamp: 2; }
+@media (max-width: 699px) { .pin[data-pin="news"] { height: 34rem; max-height: none; } }
+
+.disp-btn { display: inline-flex; align-items: center; width: auto; gap: 0.3rem; padding: 0 0.6rem; border-radius: 62rem; }
+.disp-lbl { font-size: 0.78rem; font-weight: 600; }
+@media (max-width: 1100px) { .disp-lbl { display: none; } }
+
+/* Net worth: what the investments are made of, and the day's best holding */
+.pf { display: grid; gap: 0.375rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--hairline); }
+.pf-split { display: flex; align-items: center; gap: 0.75rem; }
+.pf-pie { width: 4.25rem; height: 4.25rem; flex: none; transform: rotate(0deg); }
+.pf-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.125rem 0.75rem; flex: 1; min-width: 0; font-size: 0.8rem; }
+.pf-legend li { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
+.pf-legend i { width: 0.5rem; height: 0.5rem; border-radius: 50%; flex: none; }
+.pf-legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-move { display: flex; align-items: center; gap: 0.375rem; margin: 0; min-width: 0; }
+.pf-move .icon { width: 0.875rem; height: 0.875rem; flex: none; color: #D4A017; }
+.pf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+
+/* Money card: expected income */
+.exp-box { display: grid; gap: 0.375rem; margin-top: 0.625rem; padding-top: 0.5rem; border-top: 1px solid var(--hairline); }
+.exp-head { display: flex; justify-content: space-between; align-items: baseline; text-decoration: none; }
+.exp-head .lbl { display: inline-flex; align-items: center; gap: 0.25rem; }
+.exp-secs { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--muted); }
+.exp-secs span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.exp-secs .icon { width: 0.8rem; height: 0.8rem; }
+.exp-secs b { color: var(--text); }
+.exp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.exp-list a { display: flex; align-items: center; gap: 0.5rem; text-decoration: none; font-size: 0.86rem; }
+.exp-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.exp-list .late .muted { color: var(--loss); }
+.hday:disabled { opacity: 0.25; cursor: default; }
+.habit-days .is-today { color: var(--text); font-weight: 700; }
+.jr-strip { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.5rem; text-decoration: none; }
+.jr-mini { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.5rem; background: var(--card-2) center / cover no-repeat; color: #fff; }
+.jr-mini .icon { width: 0.9rem; height: 0.9rem; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)); }
+.ftimer-adj .chip { height: 1.75rem; min-width: 2.1rem; padding: 0 0.5rem; font-size: 0.8rem; }

@@ -65,3 +65,19 @@ test('Racine summary: rhythm, dormant imports out, birthdays', async () => {
   assert.strictEqual(s.followUps[0].every, 45);
   assert.deepStrictEqual(s.birthdays, [{ id: '4', name: 'Dee', date: '2026-12-09', inDays: 4 }]);
 });
+
+test('portfolio: types from the last day, best and worst holding between the last two days', async () => {
+  const { portfolioSummary } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  const data = { assets: [{ id: 'a1', ticker: 'VWCE', name: 'All-World ETF' }, { id: 'a2', ticker: 'ACME', name: 'Acme Corp' }], assetEntries: [{ id: 'e1', assetId: 'a1' }, { id: 'e2', assetId: 'a1' }, { id: 'e3', assetId: 'a2' }] };
+  const hist = [
+    { date: '2026-12-03', byType: { ETFs: 900 }, pos: { 'e:e1': 500, 'e:e2': 500, 'e:e3': 200, 'c:BTC@X': 100, 'acc:x': 50 } },
+    { date: '2026-12-04', byType: { ETFs: 1010, Stocks: 190, Crypto: 0 }, pos: { 'e:e1': 505, 'e:e2': 505, 'e:e3': 190, 'c:BTC@X': 300, 'acc:x': 80 } },
+  ];
+  const p = portfolioSummary(data, hist);
+  assert.deepStrictEqual(p.byType.map((x) => x.type), ['ETFs', 'Stocks']);
+  assert.strictEqual(p.total, 1200);
+  assert.strictEqual(p.best.name, 'All-World ETF'); // +1 %; BTC tripled = a quantity change, skipped
+  assert.strictEqual(p.best.change, 10);
+  assert.strictEqual(p.worst.name, 'Acme Corp');
+  assert.strictEqual(portfolioSummary({}, []), null);
+});

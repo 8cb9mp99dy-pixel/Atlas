@@ -4,7 +4,7 @@ import { html, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { act, toast, removeWithUndo } from '../modules/ui.js';
 import { fmtDay } from '../modules/dates.js';
-import { lastDays } from '../modules/habits.js';
+import { weeksDays } from '../modules/habits.js';
 
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
 const KIND_ICON = { course: 'graduation-cap', book: 'book-open', language: 'globe', skill: 'zap', other: 'sparkles' };
@@ -81,9 +81,10 @@ act('form-journal-line', (f, v, input) => {
 
 export const JOURNAL_PIN = {
   id: 'journal', title: 'Journal', icon: 'notebook-pen',
+  tools: (ctx) => html`<button type="button" class="icon-btn small" data-act="journal-media" data-day="${ctx.td}" aria-label="Add photos or videos to today" title="Photos or videos">${icon('camera')}</button><a class="icon-btn small" href="#/journal" aria-label="Open the journal">${icon('chevron-right')}</a>`,
   body(ctx) {
     const today = entryOf(ctx.doc, ctx.td);
-    const days = lastDays(ctx.td, 14);
+    const days = weeksDays(ctx.td, 2); // last week and this one, Monday first
     const y = +ctx.td.slice(0, 4);
     const start = Date.UTC(y, 0, 1); const end = Date.UTC(y + 1, 0, 1);
     const dayNo = Math.floor((Date.UTC(y, +ctx.td.slice(5, 7) - 1, +ctx.td.slice(8)) - start) / 86400000) + 1;
@@ -91,9 +92,17 @@ export const JOURNAL_PIN = {
     return html`<p class="small">How was today?</p>
       <div class="moods" role="radiogroup" aria-label="Today's mood">${MOODS.map(([n, ic, label]) => html`<button type="button" role="radio" aria-checked="${today?.mood === n}" class="mood m${n} ${today?.mood === n ? 'on' : ''}" data-act="journal-mood" data-day="${ctx.td}" data-value="${n}" title="${label}" aria-label="${label}">${icon(ic)}</button>`)}</div>
       <form data-form="journal-line" data-day="${ctx.td}" class="quick-add"><input name="q" value="${today?.text || ''}" placeholder="One line about today…" aria-label="One line about today" autocomplete="off"></form>
-      <div class="mood-strip" aria-label="Last 14 days">${days.map((d) => { const e = entryOf(ctx.doc, d); return html`<span class="ms m${e?.mood || 0}" title="${fmtDay(d)}${e?.mood ? ` · ${MOODS[e.mood - 1][2]}` : ''}${e?.text ? ` · ${e.text}` : ''}"></span>`; })}</div>
+      ${todayMedia(ctx, today)}
+      <div class="mood-strip" aria-label="Last week and this week, Monday first">${days.map((d) => { const e = entryOf(ctx.doc, d); return html`<span class="ms m${e?.mood || 0}" title="${fmtDay(d)}${e?.mood ? ` · ${MOODS[e.mood - 1][2]}` : ''}${e?.text ? ` · ${e.text}` : ''}"></span>`; })}</div>
       <p class="muted tiny year-line"><span class="progress"><i style="width:${(dayNo / total * 100).toFixed(1)}%"></i></span>Day ${dayNo} of ${total} · ${Math.round(dayNo / total * 100)}% of ${y}</p>`;
   },
 };
+
+function todayMedia(ctx, e) {
+  if (!e) return '';
+  const list = alive(ctx.doc.images).filter((i) => i.entity === 'journal' && i.entityId === e.id);
+  if (!list.length) return '';
+  return html`<a class="jr-strip" href="#/journal" aria-label="Today's photos and videos">${list.slice(0, 5).map((m) => { const t = ctx.thumb(m.id); return html`<span class="jr-mini ${m.kind === 'video' ? 'is-video' : ''}" style="${t ? `background-image:url('${t}')` : ''}">${m.kind === 'video' ? icon('play') : ''}</span>`; })}${list.length > 5 ? html`<span class="muted tiny">+${list.length - 5}</span>` : ''}</a>`;
+}
 
 export const LIFE_PINS = [LEARNING_PIN, JOURNAL_PIN];

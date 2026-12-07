@@ -54,11 +54,11 @@ export function newsCard() {
   const [lead, ...rest] = top;
   return html`<div class="news-wrap"><div class="news-card">
     <a class="news-lead" href="${lead.link}" target="_blank" rel="noopener noreferrer">
-      ${lead.image ? html`<img class="news-lead-img" src="${lead.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+      ${lead.image ? html`<img class="news-lead-img" src="${lead.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : html`<span class="news-lead-img none">${icon('newspaper')}</span>`}
       <span class="news-lead-txt"><span class="lbl">${icon('flame')} Top story · ${lead.source}</span>
         <b>${lead.title}</b>${lead.text ? html`<span class="news-sum">${lead.text}</span>` : ''}
         <span class="muted tiny">${lead.date ? ago(lead.date) : ''}</span></span>
     </a>
-    <ul class="news-list news-rest">${rest.map((it) => newsRow(it, { big: true }))}</ul>
+    <ul class="news-list news-rest">${rest.slice(0, 6).map((it) => newsRow(it))}</ul>
   </div></div>`;
 }

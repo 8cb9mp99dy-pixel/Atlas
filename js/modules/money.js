@@ -62,3 +62,25 @@ export function expectedGroups(income, todayYmd) {
     total: open.reduce((s, i) => s + (+i.amount || 0), 0),
   };
 }
+
+/* ---- Expected income: sections, ways of being paid, payers' logos ---- */
+export const INCOME_SECTIONS = [['freelance', 'Freelance', 'briefcase'], ['salary', 'Salary', 'building-2'], ['business', 'Business', 'store'], ['other', 'Other', 'coins']];
+export const PAY_METHODS = [['', 'How paid?'], ['bank', 'Bank transfer'], ['paypal', 'PayPal'], ['stripe', 'Stripe'], ['wise', 'Wise'], ['platform', 'Platform (Malt, Upwork…)'], ['cash', 'Cash'], ['card', 'Card / Tikkie'], ['other', 'Other']];
+/** The section of an income line: its own, else from the old kind (invoice → freelance, payslip → salary). */
+export function incomeSection(i) {
+  if (i && INCOME_SECTIONS.some(([k]) => k === i.section)) return i.section;
+  return i && i.kind === 'payslip' ? 'salary' : i && i.kind === 'invoice' ? 'freelance' : 'other';
+}
+/** Expected totals per section, biggest first: [{ key, name, icon, total, count }]. */
+export function sectionTotals(income) {
+  const open = (income || []).filter((i) => !i.deletedAt && i.status === 'expected');
+  return INCOME_SECTIONS.map(([key, name, ic]) => {
+    const rows = open.filter((i) => incomeSection(i) === key);
+    return { key, name, icon: ic, total: rows.reduce((s, i) => s + (+i.amount || 0), 0), count: rows.length };
+  }).filter((x) => x.count).sort((a, b) => b.total - a.total);
+}
+/** "acme.com", "https://www.acme.com/x" → "acme.com" (or '' if it isn't a web address). */
+export function siteDomain(v) {
+  const m = /^(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i.exec(String(v || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}

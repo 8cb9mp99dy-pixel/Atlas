@@ -7530,6 +7530,43 @@
     "netWorthPeak": {
      "date": "2026-12-05",
      "value": 24491
+    },
+    "portfolio": {
+     "date": "2026-12-04",
+     "from": "2026-12-03",
+     "total": 18400,
+     "byType": [
+      {
+       "type": "ETFs",
+       "value": 11200
+      },
+      {
+       "type": "Stocks",
+       "value": 4100
+      },
+      {
+       "type": "Crypto",
+       "value": 2300
+      },
+      {
+       "type": "Gold",
+       "value": 800
+      }
+     ],
+     "best": {
+      "name": "Demo World ETF",
+      "ticker": "DWRL",
+      "pct": 0.0124,
+      "change": 61.4,
+      "value": 5012
+     },
+     "worst": {
+      "name": "Demo Coin",
+      "ticker": "DMC",
+      "pct": -0.031,
+      "change": -41.2,
+      "value": 1288
+     }
     }
    }
   },

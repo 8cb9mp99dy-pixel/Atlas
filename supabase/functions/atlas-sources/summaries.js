@@ -92,7 +92,47 @@ export function trackrSummary(raw, todayYmd) {
       pockets.push({ id: `${a.id}:${p.id}`, name: p.name || 'Pocket', account: a.name || '', saved: round(toE(p.amountSaved || 0)), target: p.targetAmount ? round(toE(p.targetAmount)) : null });
     }
   }
-  return { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets };
+  return { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets, portfolio: portfolioSummary(data, hist) };
+}
+
+/** What the investments are made of (last day's value per type) and the holding that did best
+ * between the last two days recorded. A holding whose value jumps more than 40 % in a day is
+ * taken as a quantity change (a new buy or a screenshot update), not a price move, and skipped. */
+export function portfolioSummary(data, hist) {
+  const days = (hist || []).filter((h) => h.byType || h.pos);
+  const last = days[days.length - 1];
+  if (!last) return null;
+  const byType = Object.entries(last.byType || {}).map(([type, value]) => ({ type, value: round(Number(value) || 0) }))
+    .filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+  const total = byType.reduce((s, x) => s + x.value, 0);
+  // Holding names: e:<entry> → its asset, c:<SYMBOL>@<exchange> → the coin. Entries of one asset add up.
+  const assets = new Map((data.assets || []).map((a) => [a.id, a]));
+  const entries = new Map((data.assetEntries || []).map((e) => [e.id, e]));
+  const nameOf = (k) => {
+    if (k.startsWith('e:')) { const e = entries.get(k.slice(2)); const a = e && assets.get(e.assetId); return a ? { key: `a:${a.id}`, name: a.name || a.ticker || 'Holding', ticker: a.ticker || a.symbol || '' } : null; }
+    if (k.startsWith('c:')) { const sym = k.slice(2).split('@')[0]; return { key: `c:${sym}`, name: sym, ticker: sym }; }
+    return null;
+  };
+  const group = (pos) => {
+    const m = new Map();
+    for (const [k, v] of Object.entries(pos || {})) { const n = nameOf(k); if (!n) continue; const g = m.get(n.key) || { ...n, value: 0 }; g.value += Number(v) || 0; m.set(n.key, g); }
+    return m;
+  };
+  let best = null; let worst = null;
+  const prev = days.length > 1 ? days[days.length - 2] : null;
+  if (prev && prev.pos && last.pos) {
+    const a = group(prev.pos); const b = group(last.pos);
+    for (const [k, now] of b) {
+      const was = a.get(k);
+      if (!was || was.value < 1 || now.value < 1) continue;
+      const pct = now.value / was.value - 1;
+      if (Math.abs(pct) > 0.4 || Math.abs(pct) < 1e-6) continue;
+      const row = { name: now.name, ticker: now.ticker, pct: Math.round(pct * 10000) / 10000, change: round(now.value - was.value), value: round(now.value) };
+      if (!best || pct > best.pct) best = row;
+      if (!worst || pct < worst.pct) worst = row;
+    }
+  }
+  return { date: last.date, from: prev ? prev.date : null, total: round(total), byType, best, worst: worst && best && worst.name !== best.name ? worst : null };
 }
 const round = (v) => Math.round(v * 100) / 100;
 

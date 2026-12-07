@@ -5,7 +5,7 @@
 
 export const COLLECTIONS = [
   'reminders', 'goals', 'milestones', 'projects', 'items', 'places', 'events', 'blocked', 'income', 'notes', 'images',
-  'habits', 'countdowns', 'learning', 'journal',
+  'habits', 'countdowns', 'learning', 'journal', 'payers',
 ];
 // Single objects that win as a whole by their updatedAt.
 export const SINGLES = ['settings', 'layout'];

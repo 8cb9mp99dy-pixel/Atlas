@@ -27,6 +27,8 @@ import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
 import { guessKind } from './pins/life.js';
 import { settingsPanel } from './views/settings.js';
 import { newsPanel } from './views/news.js';
+import { journalPanel } from './views/journal.js';
+import { onMedia } from './modules/media.js';
 import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
@@ -129,6 +131,8 @@ function renderBoard(c) {
     const next = tmp.firstElementChild;
     next._html = markup;
     next.style.order = ord;
+    // A pin drawn again (after a click, a sync) doesn't replay its entrance: bars don't regrow.
+    if (el) next.classList.add('settled');
     if (el) {
       const m = remember(el);
       const keep = el.querySelector('[data-keep]');
@@ -163,6 +167,7 @@ const PANELS = {
   calendar: (c, r) => calendarPanel(c, r.params),
   settings: (c, r) => settingsPanel(c, r.params),
   news: () => newsPanel(),
+  journal: (c) => journalPanel(c),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -213,6 +218,7 @@ function renderTop(c) {
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
+      <button type="button" class="icon-btn disp-btn" data-act="toggle-display" aria-pressed="${displaySize() === 'large'}" title="${displaySize() === 'large' ? 'Large display: bigger cards and text. Click for a small display' : 'Small display. Click for a large display: bigger cards and text'}" aria-label="${displaySize() === 'large' ? 'Large display (click for small)' : 'Small display (click for large)'}">${icon(displaySize() === 'large' ? 'monitor' : 'laptop')}<span class="disp-lbl">${displaySize() === 'large' ? 'Large' : 'Small'}</span></button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
       <a class="icon-btn" href="#/settings" title="Settings (G S)" aria-label="Settings">${icon('settings')}</a>
@@ -246,9 +252,20 @@ function screenScale(s) {
 }
 let lastW = window.innerWidth;
 window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) > 40) { lastW = window.innerWidth; board.querySelectorAll('[data-pin]').forEach((el) => { el._html = ''; }); scheduleRender(); } });
+/** Small or large display (this device only, a button in the top bar): a large display makes
+ * every card, its text and the board's rows a quarter bigger. */
+const DISPLAY_KEY = 'atlas-display';
+function displaySize() { try { return localStorage.getItem(DISPLAY_KEY) === 'large' ? 'large' : 'small'; } catch { return 'small'; } }
+act('toggle-display', () => {
+  const next = displaySize() === 'large' ? 'small' : 'large';
+  try { localStorage.setItem(DISPLAY_KEY, next); } catch { /* private mode */ }
+  board.querySelectorAll('[data-pin]').forEach((el) => { el._html = ''; });
+  toast(next === 'large' ? 'Large display: bigger cards and text.' : 'Small display: everything back to normal size.');
+});
 function applyLook(s) {
   const root = document.documentElement;
-  root.style.setProperty('--base', `${(s.fontSize || 16) * screenScale(s)}px`);
+  root.style.setProperty('--base', `${(s.fontSize || 16) * screenScale(s) * (displaySize() === 'large' ? 1.25 : 1)}px`);
+  root.dataset.display = displaySize();
   if (s.theme && s.theme !== getThemePref()) setThemePref(s.theme);
   setHidden(!!s.hideAmounts);
 }
@@ -449,7 +466,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news' };
+const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {
@@ -485,7 +502,7 @@ function onRoute() {
   }
   render();
   if (prev.name !== 'home' && route.name === 'home') {
-    const pin = { goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
+    const pin = { journal: 'journal', goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
     board.querySelector(`[data-pin="${pin}"] .pin-grip`)?.focus({ preventScroll: true });
   }
 }
@@ -505,6 +522,7 @@ const newsTopics = () => store.getDoc().settings.newsTopics || DEFAULT_TOPICS;
 refreshNews(false, newsTopics());
 setInterval(() => { if (document.visibilityState === 'visible') refreshNews(false, newsTopics()); }, 10 * 60000);
 onImages(scheduleRender);
+onMedia(scheduleRender);
 let firstSync = true;
 onState((st) => {
   syncDot();

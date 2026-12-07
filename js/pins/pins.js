@@ -1,7 +1,8 @@
 // Every pin on the board. Each one: { id, title, kind, tint, body(ctx), tools(ctx) }.
 // ctx = { doc, now, td (today 'YYYY-MM-DD'), settings, src(id), thumb(id) }.
 import { html, raw, icon } from '../modules/dom.js';
-import { fmtMoney, fmtPct, monthSummary } from '../modules/money.js';
+import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups } from '../modules/money.js';
+import { payerLogo } from '../views/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
 import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips } from '../modules/select.js';
 import { ring, sparkline, bars, carousel, act } from '../modules/ui.js';
@@ -105,7 +106,7 @@ export const PINS = [
         </a>
         ${months.length ? html`<div class="mini-bars">${bars(months.map((m) => ({ label: MONTH_SHORT[+m.ym.slice(5) - 1][0], a: m.in, b: m.out, title: `${m.ym}: in ${fmtMoney(m.in)}, out ${fmtMoney(m.out)}` })), { h: 54 })}
           <p class="legend"><i class="dot a"></i>earned <i class="dot b"></i>spent</p></div>` : ''}`}
-        <a class="expected-line" href="#/money">${icon('clock')} <span>Expected: <b class="num">${fmtMoney(sum.expected)}</b></span></a>
+        ${expectedHtml(ctx)}
         ${sourceLine(ctx, 'trackr', 'Trackr')}`;
     },
   },
@@ -132,6 +133,7 @@ export const PINS = [
         <span class="nw-spark ${change < 0 ? 'loss' : 'gain'}">${sparkline(slice.map((p) => p.value), { w: 200, h: 46 })}</span>
       </a>
       <div class="nw-periods" role="tablist" aria-label="Period">${NW_PERIODS.map(([k]) => html`<button type="button" role="tab" aria-selected="${nwUi.period === k}" class="${nwUi.period === k ? 'on' : ''}" data-act="nw-period" data-value="${k}">${k}</button>`)}</div>
+      ${portfolioHtml(t.portfolio)}
       ${peak && fromPeak != null ? html`<p class="small nw-peak">${icon('trophy')} ${fromPeak >= -0.5 ? html`At its highest ever` : html`<span class="num loss">${fmtMoney(fromPeak, { whole: true, sign: true })}</span> from the highest`} <span class="muted">(${fmtMoney(peak.value, { whole: true })}, ${fmtDate(peak.date)})</span></p>` : ''}
       ${sourceLine(ctx, 'trackr', 'Trackr')}`;
     },
@@ -335,6 +337,42 @@ function tripPin(t, ctx) {
         ${!own && t.place ? html`<button type="button" class="trip-btn" data-act="place-cover" data-id="${t.place.id}">${icon('image')} My photo</button>` : ''}
       </span>
     </div>
+  </div>`;
+}
+
+/* Expected income on the money card: total, one line per section, the next payments with logos. */
+function expectedHtml(ctx) {
+  const g = expectedGroups(ctx.doc.income, ctx.td);
+  const secs = sectionTotals(ctx.doc.income);
+  const next = [...g.late, ...g.thisMonth, ...g.later].slice(0, 3);
+  if (!next.length) return html`<a class="expected-line" href="#/money">${icon('clock')} <span>Nothing expected · <span class="muted">add an invoice or payslip</span></span></a>`;
+  return html`<div class="exp-box">
+    <a class="exp-head" href="#/money"><span class="lbl">${icon('clock')} Expected</span><b class="num">${fmtMoney(g.total, { whole: true })}</b></a>
+    ${secs.length > 1 ? html`<div class="exp-secs">${secs.map((x) => html`<span title="${x.name}">${icon(x.icon)}<b class="num">${fmtMoney(x.total, { whole: true })}</b></span>`)}</div>` : ''}
+    <ul class="exp-list">${next.map((i) => html`<li class="${i.date && i.date < ctx.td ? 'late' : ''}"><a href="#/money">${payerLogo(ctx.doc, i.source, { size: 'small' })}
+      <span class="exp-who">${i.source || i.description || 'Income'}</span><span class="muted tiny">${i.date ? (i.date < ctx.td ? 'late' : fmtRelDay(i.date)) : ''}</span><b class="num">${fmtMoney(i.amount, { whole: true })}</b></a></li>`)}</ul>
+  </div>`;
+}
+
+/* What the investments are made of (a small pie) and the holding that did best on the last day. */
+const TYPE_COLOURS = { Stocks: '#6C63FF', ETFs: '#4FA6D9', Crypto: '#E8963C', 'Private Equity': '#C79A5B', Gold: '#E8A93C', 'Real Estate': '#34C77B', Bonds: '#7E8CE0', Other: '#8A8DA0' };
+const typeColour = (t, i) => TYPE_COLOURS[t] || ['#6C63FF', '#4FA6D9', '#E8963C', '#34C77B', '#C79A5B', '#8A8DA0'][i % 6];
+function pieSvg(parts) {
+  const total = parts.reduce((s, p) => s + p.value, 0) || 1;
+  const r = 15.915; let at = 0;
+  const arcs = parts.map((p, i) => { const len = (p.value / total) * 100; const a = `<circle r="${r}" cx="21" cy="21" fill="none" stroke="${typeColour(p.type, i)}" stroke-width="7" stroke-dasharray="${len.toFixed(3)} ${(100 - len).toFixed(3)}" stroke-dashoffset="${(25 - at).toFixed(3)}"><title>${p.type}</title></circle>`; at += len; return a; });
+  return raw(`<svg class="pf-pie" viewBox="0 0 42 42" aria-hidden="true">${arcs.join('')}</svg>`);
+}
+function portfolioHtml(pf) {
+  if (!pf || !pf.byType || !pf.byType.length) return '';
+  const total = pf.total || pf.byType.reduce((s, x) => s + x.value, 0) || 1;
+  const pct = (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
+  const mover = (m, label, ico) => m ? html`<p class="pf-move" title="${m.name}: ${pct(m.pct)} between ${fmtDate(pf.from)} and ${fmtDate(pf.date)}">${icon(ico)}<span class="muted tiny">${label}</span>
+    <b class="pf-name">${m.name}</b><span class="num small ${m.pct < 0 ? 'loss' : 'gain'}">${pct(m.pct)} <span class="muted">${fmtMoney(m.change, { sign: true, whole: Math.abs(m.change) >= 100 })}</span></span></p>` : '';
+  return html`<div class="pf">
+    <div class="pf-split">${pieSvg(pf.byType)}
+      <ul class="pf-legend">${pf.byType.slice(0, 6).map((x, i) => html`<li><i style="background:${typeColour(x.type, i)}"></i><span>${x.type}</span><b class="num">${Math.round((x.value / total) * 100)}%</b></li>`)}</ul></div>
+    ${pf.best && pf.best.pct > 0 ? mover(pf.best, 'Best today', 'award') : ''}${pf.worst && pf.worst.pct < 0 ? mover(pf.worst, 'Weakest', 'activity') : ''}
   </div>`;
 }
 

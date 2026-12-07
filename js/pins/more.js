@@ -5,12 +5,12 @@ import * as store from '../modules/store.js';
 import { act, toast, removeWithUndo } from '../modules/ui.js';
 import { fmtDay, MONTH_SHORT } from '../modules/dates.js';
 import { weather, refreshWeather, weatherKind } from '../modules/weather.js';
-import { habitStreak, lastDays, daysUntil } from '../modules/habits.js';
+import { habitStreak, weekDays, daysUntil } from '../modules/habits.js';
 import { searchPlaces, reverse } from '../modules/map.js';
 
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
 const redraw = () => document.dispatchEvent(new CustomEvent('atlas:redraw'));
-const DOW1 = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DOW1 = ['M', 'T', 'W', 'T', 'F', 'S', 'S']; // weeks start on Monday
 
 /* ---------------- Weather ---------------- */
 const wUi = { results: null, busy: false };
@@ -83,67 +83,147 @@ act('habit-delete', (el) => removeWithUndo('habits', el.dataset.id, 'Habit remov
 export const HABITS_PIN = {
   id: 'habits', title: 'Habits', icon: 'flame',
   body(ctx) {
-    const days = lastDays(ctx.td, 7);
+    const days = weekDays(ctx.td);
     const list = alive(ctx.doc.habits);
     return html`<form data-form="habit-add" class="quick-add"><input name="q" placeholder="New habit: read 20 min" aria-label="New habit" autocomplete="off"></form>
-      ${list.length ? html`<div class="habit-days muted tiny" aria-hidden="true">${days.map((d) => html`<span>${DOW1[new Date(`${d}T12:00:00`).getDay()]}</span>`)}<span></span></div>` : html`<p class="muted small" style="margin-top:8px">Tick a day each time you do it. Your streak shows on the right.</p>`}
+      ${list.length ? html`<div class="habit-days muted tiny" aria-hidden="true">${days.map((d) => html`<span class="${d === ctx.td ? 'is-today' : ''}">${DOW1[(new Date(`${d}T12:00:00`).getDay() + 6) % 7]}</span>`)}<span></span></div>` : html`<p class="muted small" style="margin-top:8px">Tick a day each time you do it. Your streak shows on the right.</p>`}
       <ul class="habits">${list.map((h) => {
         const streak = habitStreak(h.done, ctx.td);
         return html`<li><span class="habit-name">${h.title}</span>
-          ${days.map((d) => html`<button type="button" class="hday ${h.done?.[d] ? 'on' : ''} ${d === ctx.td ? 'today' : ''}" data-act="habit-day" data-id="${h.id}" data-value="${d}" aria-pressed="${!!h.done?.[d]}" aria-label="${h.title}, ${fmtDay(d)}">${h.done?.[d] ? icon('check') : ''}</button>`)}
+          ${days.map((d) => html`<button type="button" class="hday ${h.done?.[d] ? 'on' : ''} ${d === ctx.td ? 'today' : ''}" ${d > ctx.td ? raw('disabled') : ''} data-act="habit-day" data-id="${h.id}" data-value="${d}" aria-pressed="${!!h.done?.[d]}" aria-label="${h.title}, ${fmtDay(d)}">${h.done?.[d] ? icon('check') : ''}</button>`)}
           <span class="streak ${streak ? '' : 'muted'}" title="${streak} days in a row">${icon('flame')}<b class="num">${streak}</b></span>
           <button type="button" class="link-btn hdel" data-act="habit-delete" data-id="${h.id}" aria-label="Remove ${h.title}">${icon('x')}</button></li>`;
       })}</ul>`;
   },
 };
 
-/* ---------------- Focus timer (this device only) ---------------- */
+/* ---------------- Focus timers (this device only) ---------------- */
+// Several timers can run at once. Each one: { id, label, mode, length, endsAt, pausedLeft }.
+// Time can be added or taken off while it runs; a soft chime plays when one ends.
 const FKEY = 'atlas-focus';
-const fRead = () => { try { return JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { return {}; } };
+function fRead() {
+  let s; try { s = JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { s = {}; }
+  if (!Array.isArray(s.timers)) { // the single timer of 1.4
+    const t = s.endsAt || s.pausedLeft ? [{ id: 'f1', label: s.mode === 'break' ? 'Break' : 'Focus', mode: s.mode || 'focus', length: s.length || 0, endsAt: s.endsAt || 0, pausedLeft: s.pausedLeft || 0 }] : [];
+    s = { timers: t, log: s.log || [] };
+  }
+  return s;
+}
 const fWrite = (s) => { try { localStorage.setItem(FKEY, JSON.stringify(s)); } catch { /* full */ } };
-function fLeft(s) { return s.endsAt ? Math.max(0, s.endsAt - Date.now()) : s.pausedLeft || 0; }
-const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-act('focus-start', (el) => { const min = +el.dataset.value; fWrite({ ...fRead(), mode: min <= 10 ? 'break' : 'focus', length: min * 60000, endsAt: Date.now() + min * 60000, pausedLeft: 0 }); });
-act('focus-pause', () => { const s = fRead(); fWrite({ ...s, pausedLeft: fLeft(s), endsAt: 0 }); });
-act('focus-resume', () => { const s = fRead(); fWrite({ ...s, endsAt: Date.now() + (s.pausedLeft || 0), pausedLeft: 0 }); });
-act('focus-stop', () => { const s = fRead(); fWrite({ log: s.log || [] }); });
+const fLeft = (t) => (t.endsAt ? Math.max(0, t.endsAt - Date.now()) : t.pausedLeft || 0);
+export const mmss = (ms) => { const t = Math.ceil(ms / 1000); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const sec = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${String(m).padStart(2, '0')}:${sec}`; };
+function fEdit(id, fn) { const s = fRead(); s.timers = s.timers.map((t) => (t.id === id ? fn(t) : t)); fWrite(s); }
+function fStart(min, label) {
+  const s = fRead();
+  const ms = Math.round(min * 60000);
+  const mode = /break|pause/i.test(label || '') || (!label && min <= 10) ? 'break' : 'focus';
+  s.timers.push({ id: `f${Date.now().toString(36)}`, label: label || (mode === 'break' ? 'Break' : 'Focus'), mode, length: ms, endsAt: Date.now() + ms, pausedLeft: 0 });
+  fWrite(s); unlockAudio();
+}
+const fUi = { custom: false };
+act('focus-start', (el) => fStart(+el.dataset.value, el.dataset.label || ''));
+act('form-focus-custom', (f, v) => {
+  const min = parseFloat(String(f.querySelector('[name="min"]').value).replace(',', '.'));
+  if (!(min > 0) || min > 24 * 60) { toast('Give the minutes, for example 40.'); return; }
+  fStart(min, v); fUi.custom = false;
+});
+act('focus-custom', () => { fUi.custom = !fUi.custom; });
+act('focus-pause', (el) => fEdit(el.dataset.id, (t) => ({ ...t, pausedLeft: fLeft(t), endsAt: 0 })));
+act('focus-resume', (el) => { fEdit(el.dataset.id, (t) => ({ ...t, endsAt: Date.now() + (t.pausedLeft || 0), pausedLeft: 0 })); unlockAudio(); });
+act('focus-stop', (el) => { const s = fRead(); fWrite({ ...s, timers: s.timers.filter((t) => t.id !== el.dataset.id) }); });
+/** Adds (or takes off) minutes while it runs or is paused; the ring keeps its meaning. */
+act('focus-add', (el) => fEdit(el.dataset.id, (t) => {
+  const d = +el.dataset.value * 60000;
+  const left = Math.max(1000, fLeft(t) + d);
+  return t.endsAt ? { ...t, endsAt: Date.now() + left, length: Math.max(t.length + d, left) } : { ...t, pausedLeft: left, length: Math.max(t.length + d, left) };
+}));
+act('focus-label', (el) => fEdit(el.dataset.id, (t) => ({ ...t, label: String(el.value || '').trim().slice(0, 40) || t.label })));
+
+/* A soft kitchen-timer chime with the Web Audio API: three quiet bell notes, nothing to download. */
+let audio = null;
+function unlockAudio() {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { audio = null; }
+}
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (fRead().timers.length) unlockAudio(); }, { capture: true });
+export function chime() {
+  if (!audio) unlockAudio();
+  if (!audio) return;
+  const t0 = audio.currentTime + 0.05;
+  [[880, 0], [1175, 0.32], [1568, 0.64], [880, 1.4], [1175, 1.72], [1568, 2.04]].forEach(([f, at]) => {
+    const o = audio.createOscillator(); const g = audio.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + at);
+    g.gain.linearRampToValueAtTime(0.09, t0 + at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
+    o.connect(g).connect(audio.destination);
+    o.start(t0 + at); o.stop(t0 + at + 1.2);
+  });
+}
 setInterval(() => {
   const s = fRead();
-  const el = document.querySelector('[data-focus-clock]');
-  if (s.endsAt && Date.now() >= s.endsAt) {
-    const log = [...(s.log || []), { at: new Date().toISOString(), min: Math.round((s.length || 0) / 60000), mode: s.mode }].slice(-200);
-    fWrite({ log });
-    toast(s.mode === 'break' ? 'Break over. Back to it.' : `Focus done: ${Math.round((s.length || 0) / 60000)} minutes. Take a break.`, { ms: 10000 });
+  if (!s.timers.length) return;
+  const done = s.timers.filter((t) => t.endsAt && Date.now() >= t.endsAt);
+  if (done.length) {
+    const log = [...(s.log || []), ...done.map((t) => ({ at: new Date().toISOString(), min: Math.round((t.length || 0) / 60000), mode: t.mode, label: t.label }))].slice(-300);
+    fWrite({ timers: s.timers.filter((t) => !done.includes(t)), log });
+    chime();
+    for (const t of done) toast(t.mode === 'break' ? `${t.label} over. Back to it.` : `${t.label} done: ${Math.round((t.length || 0) / 60000)} minutes. Take a break.`, { ms: 12000 });
     redraw();
     return;
   }
-  if (el && s.endsAt) {
-    el.textContent = mmss(fLeft(s));
-    const ring = document.querySelector('[data-focus-ring]');
-    if (ring) ring.style.strokeDashoffset = String(ring.dataset.c * (1 - fLeft(s) / (s.length || 1)));
+  for (const t of s.timers) {
+    if (!t.endsAt) continue;
+    const el = document.querySelector(`[data-focus-clock="${t.id}"]`);
+    if (el) el.textContent = mmss(fLeft(t));
+    const ring = document.querySelector(`[data-focus-ring="${t.id}"]`);
+    if (ring) ring.style.strokeDashoffset = String(ring.dataset.c * (1 - fLeft(t) / (t.length || 1)));
   }
 }, 1000);
 
+function timerHtml(t) {
+  const left = fLeft(t); const running = !!t.endsAt;
+  const r = 46; const c = 2 * Math.PI * r;
+  const p = left / (t.length || 1);
+  return html`<li class="ftimer ${t.mode === 'break' ? 'is-break' : ''}">
+    <div class="focus-dial">${raw(`<svg viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="${r}" class="ring-bg"/><circle data-focus-ring="${t.id}" data-c="${c}" cx="54" cy="54" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 54 54)"/></svg>`)}
+      <span class="focus-time"><b class="num" data-focus-clock="${t.id}">${mmss(left)}</b><span class="muted tiny">${running ? (t.mode === 'break' ? 'break' : 'focus') : 'paused'}</span></span></div>
+    <div class="ftimer-side">
+      <input type="text" class="ghost ftimer-label" data-act="focus-label" data-id="${t.id}" value="${t.label}" aria-label="Timer name" maxlength="40">
+      <div class="ftimer-adj" role="group" aria-label="Change the time left">
+        <button type="button" class="chip" data-act="focus-add" data-id="${t.id}" data-value="-5" aria-label="5 minutes less">−5</button>
+        <button type="button" class="chip" data-act="focus-add" data-id="${t.id}" data-value="-1" aria-label="1 minute less">−1</button>
+        <button type="button" class="chip" data-act="focus-add" data-id="${t.id}" data-value="1" aria-label="1 minute more">+1</button>
+        <button type="button" class="chip" data-act="focus-add" data-id="${t.id}" data-value="5" aria-label="5 minutes more">+5</button>
+      </div>
+      <div class="row">${running ? html`<button type="button" class="btn small" data-act="focus-pause" data-id="${t.id}">${icon('pause')} Pause</button>`
+        : html`<button type="button" class="btn small btn-primary" data-act="focus-resume" data-id="${t.id}">${icon('play')} Resume</button>`}
+        <button type="button" class="btn small" data-act="focus-stop" data-id="${t.id}" aria-label="Stop ${t.label}">${icon('square')} Stop</button></div>
+    </div></li>`;
+}
+
 export const FOCUS_PIN = {
   id: 'focus', title: 'Focus', icon: 'timer',
+  tools: () => html`<button type="button" class="icon-btn small" data-act="focus-test-sound" aria-label="Play the end sound" title="Play the end sound">${icon('bell')}</button>`,
   body(ctx) {
     const s = fRead();
-    const left = fLeft(s);
-    const running = !!s.endsAt; const paused = !s.endsAt && s.pausedLeft > 0;
     const today = (s.log || []).filter((l) => l.mode === 'focus' && l.at.slice(0, 10) === ctx.td);
     const minutes = today.reduce((a, l) => a + l.min, 0);
-    const r = 46; const c = 2 * Math.PI * r;
-    const p = running || paused ? left / (s.length || 1) : 1;
     return html`<div class="focus">
-      <div class="focus-dial">${raw(`<svg viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="${r}" class="ring-bg"/><circle data-focus-ring data-c="${c}" cx="54" cy="54" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 54 54)"/></svg>`)}
-        <span class="focus-time"><b class="num" data-focus-clock>${running || paused ? mmss(left) : '25:00'}</b><span class="muted tiny">${running ? (s.mode === 'break' ? 'break' : 'focus') : paused ? 'paused' : 'ready'}</span></span></div>
-      <div class="row">${running ? html`<button type="button" class="btn small" data-act="focus-pause">${icon('pause')} Pause</button><button type="button" class="btn small" data-act="focus-stop">${icon('square')} Stop</button>`
-        : paused ? html`<button type="button" class="btn small btn-primary" data-act="focus-resume">${icon('play')} Resume</button><button type="button" class="btn small" data-act="focus-stop">${icon('square')} Stop</button>`
-        : html`<button type="button" class="btn small btn-primary" data-act="focus-start" data-value="25">${icon('play')} 25 min</button><button type="button" class="btn small" data-act="focus-start" data-value="50">50</button><button type="button" class="btn small" data-act="focus-start" data-value="5">Break 5</button>`}</div>
-      <p class="muted tiny">Today: ${today.length} session${today.length === 1 ? '' : 's'} · ${minutes} min</p>
+      ${s.timers.length ? html`<ul class="ftimers">${s.timers.map(timerHtml)}</ul>` : ''}
+      <div class="ftimer-new"><span class="muted tiny">${s.timers.length ? 'Another timer' : 'Start a timer'}</span>
+        <div class="row">
+          <button type="button" class="btn small ${s.timers.length ? '' : 'btn-primary'}" data-act="focus-start" data-value="25">${icon('play')} 25 min</button>
+          <button type="button" class="btn small" data-act="focus-start" data-value="50">50</button>
+          <button type="button" class="btn small" data-act="focus-start" data-value="5" data-label="Break">Break 5</button>
+          <button type="button" class="btn small" data-act="focus-custom" aria-expanded="${fUi.custom}">${icon('plus')} Own time</button>
+        </div>
+        ${fUi.custom ? html`<form data-form="focus-custom" class="ftimer-form"><input name="q" class="input" placeholder="Name (Tea, Reading…)" aria-label="Timer name" autocomplete="off"><input name="min" class="input num" type="number" min="0.5" max="1440" step="0.5" value="15" aria-label="Minutes"><span class="muted small">min</span><button class="btn small btn-primary">Start</button></form>` : ''}
+      </div>
+      <p class="muted tiny">Today: ${today.length} focus session${today.length === 1 ? '' : 's'} · ${minutes} min</p>
     </div>`;
   },
 };
+act('focus-test-sound', () => { unlockAudio(); chime(); });
 
 /* ---------------- Countdowns ---------------- */
 act('form-countdown-add', (f, v, input) => {

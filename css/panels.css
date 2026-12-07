@@ -292,3 +292,64 @@ kbd { font-family: var(--font); font-size: .72rem; color: var(--muted); padding:
 .news-sum { font-size: .86rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 699px) { .news-row.big .news-img { width: 88px; height: 66px; } }
 
+
+/* Expected income: sections, cards with the payer's logo */
+.income-block .income-list { gap: 0.5rem; }
+.income-secs { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.5rem; margin: 0.25rem 0 0.75rem; }
+.income-sec { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.625rem; align-items: center; padding: 0.625rem 0.75rem; border-radius: 1rem; border: 1px solid var(--hairline); background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.income-sec.on { border-color: var(--text); }
+.is-ico { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.75rem; background: var(--card-2); }
+.is-txt { display: grid; }
+.is-txt b { font-size: 1.05rem; }
+.is-bar { grid-column: 1 / -1; height: 0.25rem; border-radius: 62rem; background: var(--card-2); overflow: hidden; }
+.is-bar i { display: block; height: 100%; background: var(--text); border-radius: inherit; }
+.income-tabs { margin-bottom: 0.5rem; }
+.income-card { display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem; align-items: start; padding: 0.75rem; border-radius: 1rem; background: var(--card-2); }
+.income-card.late { box-shadow: inset 3px 0 0 var(--loss); }
+.income-card.is-received { opacity: 0.7; }
+.payer-btn { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 0.75rem; }
+.payer-logo { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; object-fit: contain; background: #fff; border: 1px solid var(--hairline); }
+.payer-logo.small { width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; }
+.payer-logo.initials { background: hsl(var(--ph) 55% 88%); color: hsl(var(--ph) 45% 28%); font-weight: 700; font-size: 0.85rem; border: 0; }
+.payer-logo.small.initials { font-size: 0.68rem; }
+[data-theme="dark"] .payer-logo.initials { background: hsl(var(--ph) 30% 26%); color: hsl(var(--ph) 60% 85%); }
+.ic-main { display: grid; gap: 0.25rem; min-width: 0; }
+.ic-line1 { display: flex; gap: 0.5rem; align-items: center; }
+.ic-source { flex: 1; min-width: 0; font-weight: 650; font-size: 1rem; }
+.ic-amount { width: 7.5rem; font-weight: 700; font-size: 1.05rem; }
+.ic-line2 { display: flex; }
+.ic-line3 { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; font-size: 0.85rem; }
+.ic-acts { display: flex; flex-direction: column; align-items: end; gap: 0.25rem; }
+.payer-edit { display: grid; gap: 0.375rem; margin-top: 0.375rem; padding: 0.625rem; border-radius: 0.75rem; background: var(--card); }
+.payer-edit .input { flex: 1; }
+@media (max-width: 699px) { .income-card { grid-template-columns: auto 1fr; } .ic-acts { grid-column: 1 / -1; flex-direction: row; justify-content: end; } }
+
+/* Journal page */
+.jr-day { display: grid; gap: 0.5rem; padding: 1rem 1.1rem; margin-bottom: 0.75rem; border-radius: 1.25rem; background: var(--card-2); }
+.jr-day h4 { margin: 0; font-size: 1.05rem; }
+.jr-day-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.moods.small .mood { width: 2rem; height: 2rem; }
+.jr-text { min-height: 5rem; font-size: 1rem; line-height: 1.55; background: var(--card); border-radius: 0.875rem; padding: 0.625rem 0.75rem; }
+.jr-month { margin: 1.25rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.75rem; color: var(--muted); }
+.jr-other { margin: 0.25rem 0 0.75rem; align-items: center; }
+.jr-media { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; }
+.jr-media.n1 { grid-template-columns: minmax(0, 22rem); } .jr-media.n2 { grid-template-columns: repeat(2, 1fr); } .jr-media.n3 { grid-template-columns: repeat(3, 1fr); }
+.jr-tile { position: relative; }
+.jr-thumb { display: block; width: 100%; aspect-ratio: 4 / 3; border: 0; border-radius: 0.75rem; background: var(--card) center / cover no-repeat; cursor: zoom-in; padding: 0; }
+.is-video .jr-thumb { cursor: pointer; }
+.jr-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+.jr-play .icon { width: 2.25rem; height: 2.25rem; padding: 0.55rem; border-radius: 50%; background: rgba(0, 0, 0, 0.55); fill: #fff; }
+.jr-dur { position: absolute; right: 0.4rem; bottom: 0.4rem; padding: 0.05rem 0.4rem; border-radius: 62rem; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.72rem; font-weight: 600; }
+.jr-x { position: absolute; top: 0.3rem; right: 0.3rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; opacity: 0; }
+.jr-tile:hover .jr-x, .jr-x:focus-visible { opacity: 1; }
+@media (hover: none) { .jr-x { opacity: 1; } }
+.jr-busy { display: flex; align-items: center; gap: 0.375rem; font-size: 0.88rem; }
+.jr-busy .icon { animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .jr-busy .icon { animation: none; } }
+.jr-export { margin-top: 1.5rem; }
+.jr-export h4 { display: flex; align-items: center; gap: 0.375rem; }
+.jr-viewer { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 2rem; background: rgba(0, 0, 0, 0.85); cursor: zoom-out; }
+.jr-viewer img, .jr-viewer video { max-width: 100%; max-height: 100%; border-radius: 0.75rem; cursor: default; }
+.jr-close { position: absolute; top: 1rem; right: 1rem; background: rgba(255, 255, 255, 0.9); color: #111; }
+.ic-eur { display: inline-flex; align-items: center; font-weight: 700; color: var(--muted); }
+.ic-inv { width: 8rem; }

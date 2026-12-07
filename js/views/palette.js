@@ -26,6 +26,7 @@ const COMMANDS = [
   { t: 'Places', i: 'map', k: 'g l', run: () => go('places') },
   { t: 'Calendar', i: 'calendar', k: 'g c', run: () => go('calendar') },
   { t: 'News', i: 'newspaper', k: 'g n', run: () => go('news') },
+  { t: 'Journal: photos, videos, export', i: 'notebook-pen', k: 'g j', run: () => go('journal') },
   { t: 'Connect your Claude chat', i: 'plug', run: () => go('settings', ['claude']) },
   { t: 'Connect Hybrid', i: 'dumbbell', run: () => go('settings', ['hybrid']) },
   { t: 'Settings', i: 'settings', k: 'g s', run: () => go('settings') },
