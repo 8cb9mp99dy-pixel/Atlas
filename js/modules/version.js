@@ -1,2 +1,2 @@
 // Bumped with every release; shown in Settings → About.
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';

@@ -26,7 +26,7 @@ const QUICK = [
   { t: 'Learning', i: 'graduation-cap', run: () => scrollToPin('learning') },
   { t: 'Most important news', i: 'newspaper', run: () => go('news') },
   { t: 'Money this month', i: 'wallet', run: () => go('money') },
-  { t: 'Connect your Claude chat', i: 'sparkles', run: () => go('settings', ['claude']) },
+  { t: 'Connect your Claude chat', i: 'plug', run: () => go('settings', ['claude']) },
 ];
 
 function preview(type, q) {

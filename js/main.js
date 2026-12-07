@@ -27,7 +27,6 @@ import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
 import { guessKind } from './pins/life.js';
 import { settingsPanel } from './views/settings.js';
 import { newsPanel } from './views/news.js';
-import { claudePanel } from './views/claude.js';
 import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
@@ -47,7 +46,10 @@ function ctx() {
 }
 
 /* ---------- Keeping the field you are in across a redraw ---------- */
-const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture', 'data-claude-input'];
+// The chat inside Atlas was removed (1.4.1): forget its API key and chat on this device.
+try { localStorage.removeItem('atlas-claude'); localStorage.removeItem('atlas-claude-chat'); } catch {}
+
+const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
 const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
@@ -161,7 +163,6 @@ const PANELS = {
   calendar: (c, r) => calendarPanel(c, r.params),
   settings: (c, r) => settingsPanel(c, r.params),
   news: () => newsPanel(),
-  claude: () => claudePanel(),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -211,7 +212,6 @@ function renderTop(c) {
       <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
-      <a class="icon-btn" href="#/settings/claude" title="Claude: connect your Claude chat" aria-label="Claude">${icon('sparkles')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
@@ -449,7 +449,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', a: 'claude' };
+const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {

@@ -14,7 +14,6 @@ import { PINS } from '../pins/pins.js';
 import { deleteImageForGood } from '../modules/images.js';
 import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
-import { apiKey as claudeKey } from './claude.js';
 
 const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
@@ -226,7 +225,6 @@ export function settingsPanel(ctx, params) {
       </section>
       <section class="block"><h4>Reminders</h4><p class="muted small">Apple Reminders has no link to share, so Atlas can't read it. Atlas has its own reminders (top bar, ⌘K), and its calendar feed puts them in Apple Calendar.</p></section>`;
   } else if (sec === 'claude') {
-    const has = !!claudeKey();
     const k = s.mcpKey;
     body = html`<section class="block"><h4>${icon('plug')} Connect your Claude chat (free with your Claude plan)</h4>
         <p>Add Atlas to Claude (claude.ai, the Mac app or the iPhone app) as a connector. Then just ask in any chat: "what's on this week?", "add a reminder to call mum Friday 18h", "log my run in Hybrid goal", "I want to learn Spanish". Claude reads your board and adds things to it; nothing to pay on top of your Claude plan.</p>
@@ -236,10 +234,7 @@ export function settingsPanel(ctx, params) {
           <button type="button" class="btn btn-danger" data-act="mcp-off">Disconnect</button></div>`
         : html`<div class="row"><button type="button" class="btn btn-primary" data-act="mcp-make">${icon('plug')} Make my connector link</button></div>`}
         <ol class="steps"><li>Make the link and copy it.</li><li>In Claude: Settings → Connectors → Add custom connector. Name it Atlas, paste the link, Add.</li><li>In a chat, turn Atlas on in the tools menu and ask away. Changes show here within seconds.</li></ol>
-        <p class="warn small">The link is the key: anyone with it can read and change your Atlas. Keep it to yourself; make a new one if it leaks.</p></section>
-      <details class="block"><summary>Or chat inside Atlas with your own API key (paid per question)</summary>
-        <p class="muted small">${has ? 'A key is saved on this device.' : 'No key on this device.'} This uses the Claude API, billed separately from your Claude plan (usually a cent or two a question). The key stays on this device only.</p>
-        <div class="row"><a class="btn" href="#/claude">${icon('sparkles')} ${has ? 'Open the chat' : 'Add a key'}</a></div></details>`;
+        <p class="warn small">The link is the key: anyone with it can read and change your Atlas. Keep it to yourself; make a new one if it leaks.</p></section>`;
   } else if (sec === 'hybrid') {
     const t = s.hybridToken;
     const h = source('hybrid');
