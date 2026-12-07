@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'news', 'claude'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'claude'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));

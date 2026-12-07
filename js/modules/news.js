@@ -1,16 +1,30 @@
-// News: public RSS feeds (BBC, The Guardian, DW) read through rss2json.com, which only ever receives the feed's
+// News: public RSS feeds (BBC, The Guardian, DW, France 24, Le Monde, NL Times, DutchNews,
+// Brussels Times, RTL Today) read through rss2json.com, which only ever receives the feed's
 // address. Kept on this device for 30 minutes (localStorage "atlas-news"). Pure parts
 // (newsParse, newsMerge) are tested in Node.
 const BBC = 'BBC News'; const GUARDIAN = 'The Guardian'; const DW = 'DW';
+const bbc = (p) => `https://feeds.bbci.co.uk/news/${p}rss.xml`;
+const gdn = (p) => `https://www.theguardian.com/${p}/rss`;
+/** Every topic you can pick (Settings → News or the News page). No sport anywhere. */
 export const TOPICS = [
-  { id: 'top', name: 'Top stories', icon: 'newspaper', feeds: [[BBC, 'https://feeds.bbci.co.uk/news/rss.xml'], [GUARDIAN, 'https://www.theguardian.com/international/rss']] },
-  { id: 'europe', name: 'Europe', icon: 'landmark', feeds: [[BBC, 'https://feeds.bbci.co.uk/news/world/europe/rss.xml'], [GUARDIAN, 'https://www.theguardian.com/world/europe-news/rss'], [DW, 'https://rss.dw.com/rdf/rss-en-eu']] },
-  { id: 'world', name: 'World', icon: 'globe', feeds: [[BBC, 'https://feeds.bbci.co.uk/news/world/rss.xml'], [GUARDIAN, 'https://www.theguardian.com/world/rss']] },
-  { id: 'business', name: 'Business', icon: 'trending-up', feeds: [[BBC, 'https://feeds.bbci.co.uk/news/business/rss.xml']] },
-  { id: 'tech', name: 'Tech', icon: 'cpu', feeds: [[BBC, 'https://feeds.bbci.co.uk/news/technology/rss.xml']] },
+  { id: 'top', name: 'Top stories', icon: 'flame', feeds: [[BBC, bbc('')], [GUARDIAN, gdn('international')]] },
+  { id: 'europe', name: 'Europe', icon: 'landmark', feeds: [[BBC, bbc('world/europe/')], [GUARDIAN, gdn('world/europe-news')], [DW, 'https://rss.dw.com/rdf/rss-en-eu']] },
+  { id: 'france', name: 'France', icon: 'map-pin', feeds: [['France 24', 'https://www.france24.com/en/france/rss'], ['Le Monde', 'https://www.lemonde.fr/en/rss/une.xml']] },
+  { id: 'benelux', name: 'Benelux', icon: 'map-pin', feeds: [['NL Times', 'https://nltimes.nl/rss'], ['DutchNews', 'https://www.dutchnews.nl/feed/'], ['Brussels Times', 'https://www.brusselstimes.com/feed'], ['RTL Today', 'https://today.rtl.lu/rss']] },
+  { id: 'uk', name: 'UK', icon: 'map-pin', feeds: [[BBC, bbc('uk/')], [GUARDIAN, gdn('uk-news')]] },
+  { id: 'us', name: 'United States', icon: 'map-pin', feeds: [[BBC, bbc('world/us_and_canada/')], [GUARDIAN, gdn('us-news')]] },
+  { id: 'china', name: 'China & Asia', icon: 'map-pin', feeds: [[BBC, bbc('world/asia/china/')], [GUARDIAN, gdn('world/china')], [BBC, bbc('world/asia/')]] },
+  { id: 'world', name: 'World', icon: 'globe', feeds: [[BBC, bbc('world/')], [GUARDIAN, gdn('world')]] },
+  { id: 'business', name: 'Economy', icon: 'trending-up', feeds: [[BBC, bbc('business/')], [GUARDIAN, gdn('business')]] },
+  { id: 'tech', name: 'Tech', icon: 'cpu', feeds: [[BBC, bbc('technology/')], [GUARDIAN, gdn('technology')]] },
+  { id: 'science', name: 'Science & climate', icon: 'sparkles', feeds: [[BBC, bbc('science_and_environment/')], [GUARDIAN, gdn('environment')]] },
 ];
+export const DEFAULT_TOPICS = ['top', 'europe', 'france', 'benelux', 'uk', 'us', 'china', 'world', 'business', 'tech'];
 /** The topics on the board's card: what matters most, in Europe and the world. */
 export const MAIN_TOPICS = ['top', 'europe', 'world'];
+const SPORT = /\/(sport|sports|football|soccer|cricket|tennis|formula1|f1|rugby|golf|cycling)(\/|$)|\b(premier league|champions league|world cup|grand prix|eredivisie|ligue 1|transfer window|match report|nba|nfl)\b/i;
+/** True for a sports story (left out everywhere). */
+export const isSport = (it) => SPORT.test(it.link || '') || SPORT.test(it.title || '');
 const KEY = 'atlas-news';
 const FRESH = 30 * 60 * 1000;
 const API = 'https://api.rss2json.com/v1/api.json?rss_url=';
@@ -31,7 +45,7 @@ export function newsParse(json, topic, sourceName = '') {
       date: Number.isFinite(d) ? new Date(d).toISOString() : null,
       image: /^https:\/\//.test(img) ? img : '', topic, source, rank,
     };
-  }).filter(Boolean);
+  }).filter((it) => it && !isSport(it));
 }
 
 /** Several lists → one, newest first, each story once (the first topic that had it keeps it). */
@@ -75,22 +89,24 @@ function read() {
 export function news() { return read(); }
 export const newsLoading = () => busy;
 
-export async function refreshNews(force = false) {
+export async function refreshNews(force = false, topics = DEFAULT_TOPICS) {
   const c = read();
-  if (busy || (!force && c.at && Date.now() - c.at < FRESH)) return c;
+  const sig = [...topics].sort().join(',');
+  if (busy || (!force && c.at && c.sig === sig && Date.now() - c.at < FRESH)) return c;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return c;
   busy = true;
   listeners.forEach((fn) => fn());
   try {
-    const jobs = TOPICS.flatMap((t) => t.feeds.map(([source, feed]) => ({ topic: t.id, source, feed })));
+    const want = new Set([...topics, ...MAIN_TOPICS]);
+    const jobs = TOPICS.filter((t) => want.has(t.id)).flatMap((t) => t.feeds.map(([source, feed]) => ({ topic: t.id, source, feed })));
     const lists = await Promise.all(jobs.map(async (j) => {
       try {
         const r = await fetch(API + encodeURIComponent(j.feed));
         return r.ok ? newsParse(await r.json(), j.topic, j.source) : [];
       } catch { return []; }
     }));
-    const items = newsMerge(lists, 160);
-    cache = items.length ? { items, at: Date.now() } : { ...c, error: 'News could not be loaded right now.' };
+    const items = newsMerge(lists, 300);
+    cache = items.length ? { items, at: Date.now(), sig } : { ...c, error: 'News could not be loaded right now.' };
     try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* full */ }
   } finally {
     busy = false;

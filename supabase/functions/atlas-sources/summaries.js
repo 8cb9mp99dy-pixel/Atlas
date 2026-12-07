@@ -34,7 +34,7 @@ function categoryNames(cats) {
   return names;
 }
 
-/** Trackr data → { month, months, netWorth, netWorthTrend, pockets }. */
+/** Trackr data → { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets }. */
 export function trackrSummary(raw, todayYmd) {
   const data = raw && raw.data && !raw.budgetTransactions ? raw.data : raw;
   if (!data || typeof data !== 'object') throw new Error('Trackr sent nothing.');
@@ -76,6 +76,11 @@ export function trackrSummary(raw, todayYmd) {
   const step = Math.max(1, Math.ceil(recent.length / 60));
   const netWorthTrend = recent.filter((_, i) => i % step === 0 || i === recent.length - 1).map((h) => ({ date: h.date, value: round(fin(h)) }));
   const netWorth = hist.length ? round(fin(hist[hist.length - 1])) : null;
+  // Every day of the last 5 years, compact: [['YYYY-MM-DD', whole euros], ...], and the highest day ever.
+  const from5 = ymdOf(new Date(Date.UTC(y - 5, mo - 1, Number(todayYmd.slice(8)))));
+  const netWorthDaily = hist.filter((h) => h.date >= from5 && h.date <= todayYmd).map((h) => [h.date, Math.round(fin(h))]);
+  let netWorthPeak = null;
+  for (const h of hist) { const v = Math.round(fin(h)); if (!netWorthPeak || v > netWorthPeak.value) netWorthPeak = { date: h.date, value: v }; }
 
   // Every open pocket (not finished, not closed), in euros.
   const pockets = [];
@@ -87,7 +92,7 @@ export function trackrSummary(raw, todayYmd) {
       pockets.push({ id: `${a.id}:${p.id}`, name: p.name || 'Pocket', account: a.name || '', saved: round(toE(p.amountSaved || 0)), target: p.targetAmount ? round(toE(p.targetAmount)) : null });
     }
   }
-  return { month, months, netWorth, netWorthTrend, pockets };
+  return { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets };
 }
 const round = (v) => Math.round(v * 100) / 100;
 

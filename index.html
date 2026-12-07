@@ -22,6 +22,9 @@
       var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.documentElement.dataset.themePref = t;
+      var c = '';
+      try { c = localStorage.getItem('atlas-logo-color') || ''; } catch (e) {}
+      if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--logo', c);
     })();
   </script>
   <link rel="stylesheet" href="css/tokens.css">
@@ -31,8 +34,23 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body data-board="cork">
+  <div id="splash" class="splash" role="status" aria-live="polite">
+    <div class="splash-in">
+      <div class="splash-logo"><span class="splash-ring"></span><span class="splash-ring r2"></span><img src="assets/icons/icon-192.png" alt="" width="96" height="96"></div>
+      <p class="splash-hello" id="splash-hello">Welcome back</p>
+      <p class="splash-sub">Getting your day ready<span class="splash-dots"><i></i><i></i><i></i></span></p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var h = new Date().getHours();
+      var g = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+      var el = document.getElementById('splash-hello'); if (el) el.textContent = g + '. Welcome back.';
+    })();
+  </script>
   <a class="skip" href="#board">Skip to the board</a>
   <header id="topbar" class="topbar"></header>
+  <div id="cap-pop" class="cap-pop" role="listbox" aria-label="Suggestions" hidden></div>
   <main id="board" class="board" aria-label="Your board" tabindex="-1"></main>
   <div id="panel-root"></div>
   <div id="palette-root"></div>

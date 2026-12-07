@@ -3,6 +3,7 @@
    and losses, and the logo. */
 :root {
   --base: 16px;
+  --logo: #BD3F28;
   --bg: #F2F2F4;
   --card: #FFFFFF;
   --card-2: #F2F2F4;

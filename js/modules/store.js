@@ -13,7 +13,7 @@ export function defaultDoc() {
   return {
     v: 1,
     reminders: [], goals: [], milestones: [], projects: [], items: [], places: [], events: [],
-    blocked: [], income: [], notes: [], images: [], habits: [], countdowns: [],
+    blocked: [], income: [], notes: [], images: [], habits: [], countdowns: [], learning: [], journal: [],
     purged: {},
     settings: {
       updatedAt: now,
@@ -25,6 +25,7 @@ export function defaultDoc() {
       staleDays: 14,
       refreshMinutes: 15,
       calendars: [],
+      newsTopics: ['top', 'europe', 'france', 'benelux', 'uk', 'us', 'china', 'world', 'business', 'tech'],
       weatherPlace: null,
       eventColors: { linked: '#636366', trip: '#2F6FDE', deadline: '#D9480F', exam: '#7048E8', work: '#0C8599', personal: '#5C940D', custom: '#868E96' },
       board: 'plain',

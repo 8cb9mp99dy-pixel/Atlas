@@ -96,8 +96,13 @@ const ADAPTERS = {
     if (!events.length && errors.length) return { status: 'error', error: errors.join(' ') };
     return { status: 'ok', payload: { events: events.slice(0, 1500), errors } };
   },
-  // Hybrid keeps its data on the Mac for now. When it syncs to the cloud, read it here.
-  async hybrid() { return { status: 'not-connected', error: 'Hybrid keeps its data on your Mac for now.' }; },
+  // Hybrid (the training app on the Mac) pushes its weekly summary with its own token
+  // (atlas_hybrid_push, 002_atlas_links.sql); read here with the service role.
+  async hybrid(ctx) {
+    const row = await rpc('atlas_hybrid_get', { secret: ctx.secret });
+    if (!row || !row.payload) return { status: 'not-connected', error: 'Hybrid has not sent anything yet.' };
+    return { status: 'ok', payload: { ...row.payload, connected: true, updatedAt: row.updated_at } };
+  },
 };
 
 Deno.serve(async (req) => {
@@ -118,7 +123,7 @@ Deno.serve(async (req) => {
     followUpDays = Number(d?.data?.settings?.followUpDays) || 42;
     calendars = Array.isArray(d?.data?.settings?.calendars) ? d.data.settings.calendars : [];
   } catch { /* default */ }
-  const ctx = { today: todayIn(body.tz), tz: body.tz || 'Europe/Amsterdam', followUpDays, calendars };
+  const ctx = { today: todayIn(body.tz), tz: body.tz || 'Europe/Amsterdam', followUpDays, calendars, secret };
   const ids = body.only && ADAPTERS[body.only] ? [body.only] : Object.keys(ADAPTERS);
   const sources = {};
   await Promise.all(ids.map(async (id) => {

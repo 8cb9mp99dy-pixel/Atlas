@@ -32,6 +32,21 @@ test('Trackr summary: month in/out, day rate, categories, financial net worth, o
   assert.strictEqual(s.months[10].out, 30);
   assert.strictEqual(s.netWorth, 4200);
   assert.deepStrictEqual(s.pockets.map((p) => p.name), ['Trip']);
+  assert.deepStrictEqual(s.netWorthDaily, [['2026-06-01', 1000], ['2026-12-04', 4200]]);
+  assert.deepStrictEqual(s.netWorthPeak, { date: '2026-12-04', value: 4200 });
+});
+
+test('Trackr summary: daily net worth over 5 years, peak over all history', async () => {
+  const { trackrSummary } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  const history = [
+    { date: '2020-01-01', netWorth: 9000.4, pos: {} },
+    { date: '2022-03-01', netWorth: 3000.6, pos: { 'b:car': 500 } },
+    { date: '2026-12-01', netWorth: 4000, pos: {} },
+  ];
+  const s = trackrSummary({ history }, '2026-12-05');
+  assert.deepStrictEqual(s.netWorthDaily, [['2022-03-01', 2501], ['2026-12-01', 4000]]);
+  assert.deepStrictEqual(s.netWorthPeak, { date: '2020-01-01', value: 9000 });
+  assert.strictEqual(trackrSummary({ history: [] }, '2026-12-05').netWorthPeak, null);
 });
 
 test('Racine summary: rhythm, dormant imports out, birthdays', async () => {

@@ -16,7 +16,7 @@ import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
 import { apiKey as claudeKey } from './claude.js';
 
-const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
+const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
 const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', projects: 'Project', items: 'Card', places: 'Place', events: 'Event', blocked: 'Blocked period', income: 'Income', notes: 'Note', images: 'Photo' };
 
@@ -45,6 +45,30 @@ act('copy-pair', async () => {
 act('show-pair', () => { ui.showSecret = !ui.showSecret; });
 act('test-sources', () => refreshSources());
 act('sync-now', () => syncNow());
+async function sha256hex(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+export const mcpUrl = (k) => `${SUPABASE_URL}/functions/v1/atlas-mcp/${k}`;
+async function makeLinkKey(kind, setting) {
+  const key = makeSecret();
+  await syncNow();
+  const ok = await rpc('atlas_set_key', { secret: getSecret(), kind, key_hash: await sha256hex(key) });
+  if (ok === false) throw new Error('the cloud refused it');
+  store.setSettings({ [setting]: key });
+  return key;
+}
+async function dropLinkKey(kind, setting) {
+  await rpc('atlas_set_key', { secret: getSecret(), kind, key_hash: '' });
+  store.setSettings({ [setting]: '' });
+}
+act('mcp-make', async () => { try { await makeLinkKey('mcp', 'mcpKey'); toast('Connector link ready. Copy it below.'); } catch (e) { toast(`Could not make the link: ${e.message}`); } });
+act('mcp-copy', async () => { try { await navigator.clipboard.writeText(mcpUrl(store.getDoc().settings.mcpKey)); toast('Link copied. Paste it in Claude → Settings → Connectors.'); } catch { toast('Select the link and copy it.'); } });
+act('mcp-off', async () => { try { await dropLinkKey('mcp', 'mcpKey'); toast('Claude is disconnected from Atlas.'); } catch (e) { toast(e.message); } });
+act('hybrid-make', async () => { try { await makeLinkKey('hybrid', 'hybridToken'); toast('Hybrid key ready.'); } catch (e) { toast(`Could not make the key: ${e.message}`); } });
+act('hybrid-copy', async () => { try { await navigator.clipboard.writeText(store.getDoc().settings.hybridToken); toast('Key copied.'); } catch { toast('Select the key and copy it.'); } });
+act('hybrid-off', async () => { try { await dropLinkKey('hybrid', 'hybridToken'); toast('Hybrid can no longer send to Atlas.'); } catch (e) { toast(e.message); } });
+
 act('feed-make', async () => {
   const token = makeSecret();
   try {
@@ -203,11 +227,30 @@ export function settingsPanel(ctx, params) {
       <section class="block"><h4>Reminders</h4><p class="muted small">Apple Reminders has no link to share, so Atlas can't read it. Atlas has its own reminders (top bar, ⌘K), and its calendar feed puts them in Apple Calendar.</p></section>`;
   } else if (sec === 'claude') {
     const has = !!claudeKey();
-    body = html`<p>Claude can answer questions about your board and add reminders, events, notes, goals, habits and countdowns for you (each with Undo). Open it with the ${icon('sparkles')} button in the top bar, ⌘K → Ask Claude, or G then A.</p>
-      <section class="block"><h4>Your Claude API key</h4>
-        <p class="muted small">${has ? 'A key is saved on this device.' : 'No key on this device yet.'} Get one at console.anthropic.com → API keys. Each question is billed to it (usually a cent or two). The key stays on this device only: it is never synced, never in a backup, and each device needs its own.</p>
-        <div class="row"><a class="btn btn-primary" href="#/claude">${icon('sparkles')} ${has ? 'Open Claude' : 'Add a key in Claude'}</a></div></section>
-      <section class="block"><h4>What is sent</h4><p class="muted small">Only when you ask: your question, the conversation so far and a short summary of your board (your reminders, events, goals, habits, countdowns, recent notes, people to get back to, and this month's money, but no amounts while the eye hides them). Nothing is sent in the background.</p></section>`;
+    const k = s.mcpKey;
+    body = html`<section class="block"><h4>${icon('plug')} Connect your Claude chat (free with your Claude plan)</h4>
+        <p>Add Atlas to Claude (claude.ai, the Mac app or the iPhone app) as a connector. Then just ask in any chat: "what's on this week?", "add a reminder to call mum Friday 18h", "log my run in Hybrid goal", "I want to learn Spanish". Claude reads your board and adds things to it; nothing to pay on top of your Claude plan.</p>
+        ${k ? html`<input class="input mono" readonly value="${mcpUrl(k)}" aria-label="Connector link" onclick="this.select()">
+          <div class="row"><button type="button" class="btn btn-primary" data-act="mcp-copy">${icon('copy')} Copy the link</button>
+          <button type="button" class="btn" data-act="mcp-make">${icon('refresh-cw')} New link (the old one stops)</button>
+          <button type="button" class="btn btn-danger" data-act="mcp-off">Disconnect</button></div>`
+        : html`<div class="row"><button type="button" class="btn btn-primary" data-act="mcp-make">${icon('plug')} Make my connector link</button></div>`}
+        <ol class="steps"><li>Make the link and copy it.</li><li>In Claude: Settings → Connectors → Add custom connector. Name it Atlas, paste the link, Add.</li><li>In a chat, turn Atlas on in the tools menu and ask away. Changes show here within seconds.</li></ol>
+        <p class="warn small">The link is the key: anyone with it can read and change your Atlas. Keep it to yourself; make a new one if it leaks.</p></section>
+      <details class="block"><summary>Or chat inside Atlas with your own API key (paid per question)</summary>
+        <p class="muted small">${has ? 'A key is saved on this device.' : 'No key on this device.'} This uses the Claude API, billed separately from your Claude plan (usually a cent or two a question). The key stays on this device only.</p>
+        <div class="row"><a class="btn" href="#/claude">${icon('sparkles')} ${has ? 'Open the chat' : 'Add a key'}</a></div></details>`;
+  } else if (sec === 'hybrid') {
+    const t = s.hybridToken;
+    const h = source('hybrid');
+    body = html`<p>Hybrid keeps your training on your Mac. Give it this key and it sends Atlas a small summary (this week's sessions, km, hours, the next session) each time it changes; the Training card shows it.</p>
+      <p>Status: <b>${h.status === 'ok' ? 'Connected' : 'Waiting for Hybrid'}</b>${h.payload?.updatedAt ? ` · last sent ${ago(h.payload.updatedAt)}` : ''}</p>
+      ${t ? html`<input class="input mono" readonly value="${t}" aria-label="Hybrid key" onclick="this.select()">
+        <div class="row"><button type="button" class="btn btn-primary" data-act="hybrid-copy">${icon('copy')} Copy the key</button>
+        <button type="button" class="btn" data-act="hybrid-make">${icon('refresh-cw')} New key</button>
+        <button type="button" class="btn btn-danger" data-act="hybrid-off">Turn off</button></div>`
+      : html`<div class="row"><button type="button" class="btn btn-primary" data-act="hybrid-make">${icon('key-round')} Make a key for Hybrid</button></div>`}
+      <p class="muted small">The key can only send Hybrid's summary: it cannot read or change anything else in Atlas. Hybrid's setup is in the email "Connect Hybrid to Atlas" (the prompt to give Hybrid's Claude Code).</p>`;
   } else if (sec === 'feed') {
     const t = s.icsToken;
     body = html`<p>Subscribe once and your Atlas events, trips, deadlines, dated reminders and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>

@@ -4,11 +4,13 @@ import { html, raw, icon } from '../modules/dom.js';
 import { fmtMoney, fmtPct, monthSummary } from '../modules/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
 import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips } from '../modules/select.js';
-import { ring, sparkline, bars, carousel } from '../modules/ui.js';
+import { ring, sparkline, bars, carousel, act } from '../modules/ui.js';
 import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
 import { newsCard } from '../views/news.js';
 import { MORE_PINS } from './more.js';
+import { LIFE_PINS } from './life.js';
+import { wikiImage, nameHue } from '../modules/wikiimg.js';
 import { weather, weatherKind } from '../modules/weather.js';
 
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -56,6 +58,10 @@ function todayWeather(ctx) {
   if (!w) return '';
   return html` <span class="wx-inline">${icon(weatherKind(w.now.code).icon)} ${w.now.temp}° · ${w.days[0] ? `${w.days[0].max}° / ${w.days[0].min}°` : ''}</span>`;
 }
+
+const NW_PERIODS = [['1W', 7, 'this week'], ['1M', 30, 'this month'], ['3M', 91, '3 months'], ['1Y', 365, '12 months'], ['5Y', 1826, '5 years'], ['All', 0, 'since the start']];
+const nwUi = { period: (typeof localStorage !== 'undefined' && localStorage.getItem('atlas-nw-period')) || '1Y' };
+act('nw-period', (el) => { nwUi.period = el.dataset.value; try { localStorage.setItem('atlas-nw-period', nwUi.period); } catch { /* full */ } });
 
 export const PINS = [
   {
@@ -110,15 +116,23 @@ export const PINS = [
       const missing = notConfigured(ctx, 'trackr', 'Trackr', 'net worth');
       if (missing) return missing;
       const t = s.payload || {};
-      const trend = (t.netWorthTrend || []).map((p) => p.value);
-      const first = trend.length ? trend[0] : null;
-      const change = first != null && t.netWorth != null ? t.netWorth - first : null;
+      const daily = Array.isArray(t.netWorthDaily) && t.netWorthDaily.length ? t.netWorthDaily.map(([date, value]) => ({ date, value })) : (t.netWorthTrend || []);
+      const per = NW_PERIODS.find((p) => p[0] === nwUi.period) || NW_PERIODS[3];
+      const from = per[1] ? ymd(addDays(parseYmd(ctx.td), -per[1])) : '';
+      const slice = daily.filter((p) => !from || p.date >= from);
+      const base = slice.length ? slice[0].value : null;
+      const now = t.netWorth != null ? t.netWorth : slice.length ? slice[slice.length - 1].value : null;
+      const change = base != null && now != null ? now - base : null;
+      const pct = change != null && base ? change / Math.abs(base) : null;
+      const peak = t.netWorthPeak || daily.reduce((m, p) => (!m || p.value > m.value ? p : m), null);
+      const fromPeak = peak && now != null ? now - peak.value : null;
       return html`<a class="nw" href="#/money" aria-label="Open Money">
-        <b class="num big-num">${fmtMoney(t.netWorth, { whole: true })}</b>
-        ${change != null ? html`<span class="num small ${change < 0 ? 'loss' : 'gain'}">${fmtMoney(change, { whole: true, sign: true })} in 12 months</span>` : ''}
-        <span class="nw-spark ${change < 0 ? 'loss' : 'gain'}">${sparkline(trend, { w: 200, h: 46 })}</span>
+        <b class="num big-num">${fmtMoney(now, { whole: true })}</b>
+        ${change != null ? html`<span class="num small ${change < 0 ? 'loss' : 'gain'}">${fmtMoney(change, { whole: true, sign: true })}${pct != null ? ` (${pct >= 0 ? '+' : ''}${(pct * 100).toFixed(1)}%)` : ''} · ${per[2]}</span>` : ''}
+        <span class="nw-spark ${change < 0 ? 'loss' : 'gain'}">${sparkline(slice.map((p) => p.value), { w: 200, h: 46 })}</span>
       </a>
-      <p class="muted tiny">Without things you own; the loan is never counted.</p>
+      <div class="nw-periods" role="tablist" aria-label="Period">${NW_PERIODS.map(([k]) => html`<button type="button" role="tab" aria-selected="${nwUi.period === k}" class="${nwUi.period === k ? 'on' : ''}" data-act="nw-period" data-value="${k}">${k}</button>`)}</div>
+      ${peak && fromPeak != null ? html`<p class="small nw-peak">${icon('trophy')} ${fromPeak >= -0.5 ? html`At its highest ever` : html`<span class="num loss">${fmtMoney(fromPeak, { whole: true, sign: true })}</span> from the highest`} <span class="muted">(${fmtMoney(peak.value, { whole: true })}, ${fmtDate(peak.date)})</span></p>` : ''}
       ${sourceLine(ctx, 'trackr', 'Trackr')}`;
     },
   },
@@ -187,21 +201,11 @@ export const PINS = [
       <a class="icon-btn small" href="#/goals" aria-label="All goals">${icon('chevron-right')}</a>`,
     body(ctx) {
       const active = alive(ctx.doc.goals).filter((g) => g.status === 'active' || !g.status);
-      const pinned = active.filter((g) => g.pinned);
-      const list = [...pinned, ...active.filter((g) => !g.pinned)].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.targetDate || '9').localeCompare(String(b.targetDate || '9'))).slice(0, 10);
+      const list = active.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.targetDate || '9').localeCompare(String(b.targetDate || '9'))).slice(0, 12);
       const pockets = ctx.src('trackr').payload?.pockets || [];
       if (!list.length) return html`<div class="pin-empty"><p class="muted">What are you working towards?</p><button type="button" class="btn small" data-act="new-goal">${icon('plus')} New goal</button></div>`;
-      return carousel(list.map((g) => {
-        const p = goalProgress(ctx.doc, g, pockets);
-        const t = ctx.thumb(g.coverId);
-        const left = g.targetDate ? daysBetween(parseYmd(ctx.td), parseYmd(g.targetDate)) : null;
-        return html`<a href="#/goal/${g.id}" class="slide-card ${t ? 'has-photo' : ''}">
-          <span class="slide-photo" style="${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">${t ? '' : html`${icon('target')}<span class="tiny">Add a photo in the goal</span>`}</span>
-          <span class="slide-txt"><b class="slide-title">${g.title}</b>
-            <span class="progress"><i style="width:${Math.round(p * 100)}%"></i></span>
-            <span class="muted small">${Math.round(p * 100)}%${g.targetDate ? ` · ${left != null && left >= 0 ? `${left} days left` : `by ${fmtDate(g.targetDate)}`}` : ''}</span></span>
-        </a>`;
-      }), { label: 'Goals', id: 'goals' });
+      return html`<div class="goal-tiles">${list.map((g) => goalTile(g, ctx, pockets))}
+        <button type="button" class="goal-tile add" data-act="new-goal">${icon('plus')}<span>New goal</span></button></div>`;
     },
   },
   {
@@ -211,23 +215,7 @@ export const PINS = [
     body(ctx) {
       const trips = upcomingTrips(ctx.doc, ctx.td);
       if (!trips.length) return html`<div class="pin-empty"><span class="slide-photo empty">${icon('map')}</span><p><b>Where to next?</b></p><button type="button" class="btn small" data-act="new-place">${icon('plus')} Add a place</button></div>`;
-      return carousel(trips.map((t) => {
-        const img = ctx.thumb(t.place?.coverId);
-        const href = t.place ? `#/place/${t.place.id}` : `#/calendar/${t.start}`;
-        let when;
-        if (t.start) when = `${t.days <= 0 ? 'Happening now' : t.days === 1 ? 'Tomorrow' : `In ${t.days} days`} · ${fmtDay(t.start)}${t.end && t.end !== t.start ? ` – ${fmtDay(t.end)}` : ''}`;
-        else if (t.status === 'wishlist') when = 'Someday';
-        else when = `${t.status === 'booked' ? 'Booked' : 'Planned'} · no dates yet`;
-        const where = t.place ? [t.place.city !== t.place.name ? t.place.city : '', t.place.country].filter(Boolean).join(', ') : '';
-        return html`<div class="slide-card trip ${img ? 'has-photo' : ''}">
-          <a class="slide-photo" href="${href}" style="${img ? `background-image:url('${img}')` : ''}">${img ? '' : icon(t.status === 'wishlist' ? 'map-pin' : 'plane')}
-            ${t.start && t.days > 0 ? html`<span class="slide-badge num">${t.days} d</span>` : t.status !== 'wishlist' ? html`<span class="slide-badge">${t.status === 'booked' ? 'Booked' : 'Planned'}</span>` : ''}</a>
-          <span class="slide-txt"><a class="slide-title" href="${href}">${t.title}</a>
-            <span class="muted small">${when}${where ? ` · ${where}` : ''}</span>
-            ${!t.start && t.place ? html`<a class="btn small" href="#/place/${t.place.id}?go=1">${icon('calendar')} ${t.status === 'wishlist' ? 'When could I go?' : 'Pick the dates'}</a>` : ''}
-            ${!img && t.place ? html`<button type="button" class="link-text small" data-act="place-cover" data-id="${t.place.id}">${icon('image')} Add a photo</button>` : ''}</span>
-        </div>`;
-      }), { label: 'Next trips', id: 'trips' });
+      return carousel(trips.map((t) => tripPin(t, ctx)), { label: 'Next trips', id: 'trips' });
     },
   },
   {
@@ -269,14 +257,18 @@ export const PINS = [
     body(ctx) {
       const s = ctx.src('hybrid');
       const h = s.payload;
-      if (!h || h.connected === false) {
+      if (!h || h.connected === false || !h.week) {
         return html`<div class="pin-empty"><p>Hybrid isn't connected yet.</p>
-          <p class="muted small">Its data lives on your Mac for now. Once Hybrid syncs to the cloud, this pin shows your week.</p>
-          ${APPS.hybrid ? html`<a class="btn small" href="${APPS.hybrid}" target="_blank" rel="noopener">Open Hybrid</a>` : ''}</div>`;
+          <p class="muted small">Make a key in Settings → Hybrid and give it to Hybrid: this card then shows your week.</p>
+          <a class="btn small" href="#/settings/hybrid">${icon('plug')} Connect Hybrid</a></div>`;
       }
-      return html`<div class="train"><div><span class="lbl">Sessions</span><b class="num big-num">${h.week.done}/${h.week.planned}</b></div>
-        <div><span class="lbl">Distance</span><b class="num">${h.week.km} km</b></div><div><span class="lbl">Time</span><b class="num">${h.week.hours} h</b></div></div>
-        ${h.nextSession ? html`<p class="small">Next: ${h.nextSession.title} · ${fmtRelDay(h.nextSession.date)}</p>` : ''}
+      const w = h.week;
+      const sessions = (w.sessions || []).slice(0, 7);
+      return html`<div class="train"><div><span class="lbl">Sessions</span><b class="num big-num">${w.done ?? 0}/${w.planned ?? 0}</b></div>
+        <div><span class="lbl">Distance</span><b class="num">${w.km ?? 0} km</b></div><div><span class="lbl">Time</span><b class="num">${w.hours ?? 0} h</b></div></div>
+        ${sessions.length ? html`<ul class="train-list">${sessions.map((x) => html`<li class="${x.done ? 'done' : ''}"><span class="tick">${x.done ? icon('check') : ''}</span><span>${x.title || x.type || 'Session'}</span><span class="muted tiny">${fmtDay(x.date)}${x.km ? ` · ${x.km} km` : ''}${x.minutes ? ` · ${x.minutes} min` : ''}</span></li>`)}</ul>` : ''}
+        ${h.nextSession ? html`<p class="small">${icon('arrow-right')} Next: <b>${h.nextSession.title}</b> · ${fmtRelDay(h.nextSession.date)}${h.nextSession.time ? ` ${h.nextSession.time}` : ''}</p>` : ''}
+        ${h.last30 ? html`<p class="muted tiny">Last 30 days: ${h.last30.sessions ?? 0} sessions · ${h.last30.km ?? 0} km · ${h.last30.hours ?? 0} h${h.streakDays ? ` · ${h.streakDays}-day streak` : ''}</p>` : ''}
         ${sourceLine(ctx, 'hybrid', 'Hybrid')}`;
     },
   },
@@ -288,10 +280,62 @@ PINS.push({
   body: () => newsCard(),
 });
 
-PINS.push(...MORE_PINS);
+PINS.push(...MORE_PINS, ...LIFE_PINS);
 
 export function initials(name) {
   return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+}
+
+function goalTile(g, ctx, pockets) {
+  const p = goalProgress(ctx.doc, g, pockets);
+  const t = ctx.thumb(g.coverId);
+  const left = g.targetDate ? daysBetween(parseYmd(ctx.td), parseYmd(g.targetDate)) : null;
+  let big; let sub;
+  if (g.mode === 'numeric' && +g.target) {
+    const unit = g.unit || '';
+    const money = /€|eur/i.test(unit);
+    const f = (v) => (money ? fmtMoney(+v || 0, { whole: true }) : `${(+v || 0).toLocaleString('en-GB')}${unit ? ` ${unit}` : ''}`);
+    big = f(g.current); sub = `of ${f(g.target)} · ${money ? `${fmtMoney(Math.max(0, +g.target - (+g.current || 0)), { whole: true })} to go` : `${Math.max(0, +g.target - (+g.current || 0)).toLocaleString('en-GB')} ${unit} to go`}`;
+  } else if (g.mode === 'linked') {
+    const pk = pockets.find((x) => x.id === g.pocketId);
+    const target = +g.target || +(pk && pk.target) || 0;
+    big = fmtMoney(pk ? pk.saved : 0, { whole: true }); sub = target ? `of ${fmtMoney(target, { whole: true })} · ${fmtMoney(Math.max(0, target - (pk ? pk.saved : 0)), { whole: true })} to go` : 'saved in Trackr';
+  } else if (g.mode === 'milestones') {
+    const ms = alive(ctx.doc.milestones).filter((m) => m.goalId === g.id);
+    big = `${ms.filter((m) => m.done).length}/${ms.length}`; sub = ms.length ? 'steps done' : 'add the steps';
+  } else { big = `${Math.round(p * 100)}%`; sub = 'done'; }
+  const hue = nameHue(g.title);
+  return html`<a href="#/goal/${g.id}" class="goal-tile ${t ? 'has-photo' : ''}" style="--gh:${hue};${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">
+    <span class="gt-top">${left != null ? html`<span class="gt-chip">${left >= 0 ? `${left} d left` : 'overdue'}</span>` : html`<span></span>`}${t ? '' : icon(g.mode === 'linked' ? 'coins' : /km|mi/.test(g.unit || '') ? 'footprints' : 'target')}</span>
+    <span class="gt-bottom"><b class="gt-title">${g.title}</b>
+      <span class="gt-big num">${big}</span><span class="gt-sub">${sub}</span>
+      <span class="gt-bar"><i style="width:${Math.round(p * 100)}%"></i></span></span>
+  </a>`;
+}
+
+function tripPin(t, ctx) {
+  const own = ctx.thumb(t.place?.coverId);
+  const img = own || (t.place ? wikiImage(t.place.city || t.place.name) : '');
+  const href = t.place ? `#/place/${t.place.id}` : `#/calendar/${t.start}`;
+  const where = t.place ? [t.place.city && t.place.city !== t.place.name ? t.place.city : '', t.place.country].filter(Boolean).join(', ') : '';
+  const chips = [];
+  if (t.start) chips.push(t.days <= 0 ? 'Now' : t.days === 1 ? 'Tomorrow' : `In ${t.days} days`, `${fmtDay(t.start)}${t.end && t.end !== t.start ? ` – ${fmtDay(t.end)}` : ''}`);
+  else chips.push(t.status === 'wishlist' ? 'Someday' : t.status === 'booked' ? 'Booked' : 'Planned');
+  if (t.place && t.place.budget) chips.push(fmtMoney(t.place.budget, { whole: true }));
+  if (t.place && t.place.idealDays && !t.start) chips.push(`${t.place.idealDays} days`);
+  return html`<div class="trip-pin ${img ? 'has-photo' : ''}" style="--gh:${nameHue(t.title)};${img ? `background-image:url('${img}')` : ''}">
+    <a class="trip-hit" href="${href}" aria-label="${t.title}"></a>
+    <span class="trip-marker">${icon('map-pinned')}<span>${where || t.title}</span></span>
+    ${t.start && t.days > 0 ? html`<span class="trip-count"><b class="num">${t.days}</b><span>days</span></span>` : ''}
+    <div class="trip-info">
+      <b class="trip-title">${t.title}</b>
+      <span class="trip-chips">${chips.map((c) => html`<span>${c}</span>`)}</span>
+      <span class="trip-acts">
+        ${!t.start && t.place ? html`<a class="trip-btn" href="#/place/${t.place.id}?go=1">${icon('calendar')} ${t.status === 'wishlist' ? 'When could I go?' : 'Pick the dates'}</a>` : ''}
+        ${!own && t.place ? html`<button type="button" class="trip-btn" data-act="place-cover" data-id="${t.place.id}">${icon('image')} My photo</button>` : ''}
+      </span>
+    </div>
+  </div>`;
 }
 
 export const NOTE_TINTS = ['light', 'dark'];

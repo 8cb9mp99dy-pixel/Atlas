@@ -15,11 +15,11 @@ export const DEFAULT_LAYOUT = {
   money: { x: 5, y: 0, w: 7, h: 17 },
   reminders: { x: 12, y: 0, w: 6, h: 17 },
   week: { x: 18, y: 0, w: 6, h: 21 },
-  networth: { x: 0, y: 14, w: 5, h: 12 },
+  networth: { x: 0, y: 14, w: 5, h: 15 },
   tofinish: { x: 5, y: 17, w: 7, h: 12 },
   goals: { x: 12, y: 17, w: 6, h: 12 },
   trips: { x: 18, y: 21, w: 6, h: 14 },
-  people: { x: 0, y: 26, w: 5, h: 14 },
+  people: { x: 0, y: 29, w: 5, h: 14 },
   map: { x: 5, y: 29, w: 13, h: 15 },
   training: { x: 18, y: 35, w: 6, h: 9 },
   news: { x: 0, y: 44, w: 24, h: 13 },
@@ -28,6 +28,8 @@ export const DEFAULT_LAYOUT = {
   focus: { x: 12, y: 57, w: 6, h: 17 },
   countdowns: { x: 18, y: 57, w: 6, h: 17 },
   notes: { x: 0, y: 74, w: 24, h: 15 },
+  learning: { x: 0, y: 89, w: 12, h: 13 },
+  journal: { x: 12, y: 89, w: 12, h: 13 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */

@@ -76,3 +76,21 @@ input, select, textarea { font-size: max(16px, 1em); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Splash: the logo while the day loads (colour taken from the logo itself) ---------- */
+.splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--logo) 16%, var(--bg)), var(--bg) 70%); transition: opacity 420ms var(--ease), visibility 0s linear 420ms; }
+.splash.out { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash-in { display: grid; justify-items: center; gap: 0.5rem; text-align: center; animation: splash-up 700ms var(--ease) both; }
+.splash-logo { position: relative; width: 6rem; height: 6rem; margin-bottom: 1rem; }
+.splash-logo img { position: relative; width: 100%; height: 100%; border-radius: 1.5rem; box-shadow: 0 1.25rem 2.5rem -0.75rem color-mix(in srgb, var(--logo) 60%, transparent); animation: splash-pop 900ms cubic-bezier(.2, 1.4, .4, 1) both; }
+.splash-ring { position: absolute; inset: 0; border-radius: 1.75rem; border: 2px solid var(--logo); opacity: 0; animation: splash-ring 1.8s var(--ease) 300ms infinite; }
+.splash-ring.r2 { animation-delay: 1.2s; }
+.splash-hello { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.splash-sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.splash-dots i { display: inline-block; width: 0.3rem; height: 0.3rem; margin-left: 0.2rem; border-radius: 50%; background: var(--logo); animation: splash-dot 1s ease-in-out infinite; }
+.splash-dots i:nth-child(2) { animation-delay: .15s; } .splash-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes splash-pop { from { transform: scale(.6) rotate(-8deg); opacity: 0; } }
+@keyframes splash-up { from { transform: translateY(0.75rem); opacity: 0; } }
+@keyframes splash-ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes splash-dot { 0%, 100% { transform: translateY(0); opacity: .35; } 50% { transform: translateY(-0.25rem); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .splash-in, .splash-logo img, .splash-ring, .splash-dots i { animation: none; } .splash-ring { display: none; } }

@@ -23,10 +23,12 @@ import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
+import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
+import { guessKind } from './pins/life.js';
 import { settingsPanel } from './views/settings.js';
 import { newsPanel } from './views/news.js';
 import { claudePanel } from './views/claude.js';
-import { onNews, refreshNews } from './modules/news.js';
+import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
 import { VERSION } from './modules/version.js';
@@ -203,13 +205,13 @@ function renderTop(c) {
   const markup = String(html`<div class="brand"><img src="assets/icons/icon-48.png" alt="" width="28" height="28"><b>Atlas</b><span class="hello">${greeting(c.now.getHours())}</span></div>
     <form class="capture" data-form="capture" role="search" aria-label="Quick add">
       <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
-      <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done">
+      <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
     </form>
     <div class="top-actions">
       <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
-      <a class="icon-btn" href="#/claude" title="Claude (G A)" aria-label="Claude">${icon('sparkles')}</a>
+      <a class="icon-btn" href="#/settings/claude" title="Claude: connect your Claude chat" aria-label="Claude">${icon('sparkles')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
@@ -301,6 +303,10 @@ function capture(type, text) {
   else if (type === 'goal') newGoal(q);
   else if (type === 'project') newProject(q);
   else if (type === 'place') { placesUi.search = q; onPlaceSearch(q); go('places'); }
+  else if (type === 'learning') {
+    const l = store.add('learning', { title: q, kind: guessKind(q), link: '', progress: 0, notes: '', lastAt: null });
+    toast(`Added to learning: ${l.title}`, { undo: () => store.purge('learning', l.id) });
+  }
   else if (type === 'income') {
     const amount = /(\d[\d.,]*)/.exec(q);
     const src = q.replace(/€?\s*\d[\d.,]*\s*€?/, ' ').replace(/\s+/g, ' ').replace(/[,:·-]\s*$/, '').trim();
@@ -311,6 +317,7 @@ function capture(type, text) {
   }
 }
 configurePalette({ capture, newNote: () => newNote() });
+configureCapturePop({ capture, type: () => topUi.type });
 
 /* ---------- Actions used across the page ---------- */
 act('close-panel', () => { if (route.name !== 'home') go('home'); });
@@ -332,7 +339,7 @@ act('note-pic', async (el) => {
 });
 act('note-pic-remove', (el) => removeWithUndo('images', el.dataset.id, 'Picture removed'));
 act('toggle-amounts', () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }));
-act('cap-type', (el) => { topUi.type = el.dataset.value; $('#topbar')._html = ''; requestAnimationFrame(() => $('[data-capture]')?.focus()); });
+act('cap-type', (el) => { topUi.type = el.dataset.value; $('#topbar')._html = ''; requestAnimationFrame(() => { $('[data-capture]')?.focus(); refreshCapturePop(); }); });
 document.addEventListener('atlas:act', (e) => { actions[e.detail]?.(document.body); scheduleRender(); });
 document.addEventListener('atlas:capture', (e) => { topUi.type = e.detail; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); });
 
@@ -494,8 +501,9 @@ store.subscribe(scheduleRender);
 onSources(scheduleRender);
 onNews(scheduleRender);
 onWeather(scheduleRender);
-refreshNews();
-setInterval(() => { if (document.visibilityState === 'visible') refreshNews(); }, 10 * 60000);
+const newsTopics = () => store.getDoc().settings.newsTopics || DEFAULT_TOPICS;
+refreshNews(false, newsTopics());
+setInterval(() => { if (document.visibilityState === 'visible') refreshNews(false, newsTopics()); }, 10 * 60000);
 onImages(scheduleRender);
 let firstSync = true;
 onState((st) => {
@@ -540,3 +548,44 @@ if ('serviceWorker' in navigator && !/^(127\.0\.0\.1|localhost)$/.test(location.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
 window.__atlas = { version: VERSION, render, store, syncNow };
+
+/* ---------- Splash: stays while the day loads (at least a moment, at most 3.5 s) ---------- */
+const splashFrom = performance.now();
+let splashGone = false;
+function hideSplash() {
+  if (splashGone) return;
+  const el = document.getElementById('splash');
+  if (!el) return;
+  const wait = Math.max(0, 1100 - (performance.now() - splashFrom));
+  splashGone = true;
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, wait);
+}
+onState((st) => { if (st.status === 'synced' || st.status === 'offline' || st.status === 'error') hideSplash(); });
+if (navigator.webdriver) document.getElementById('splash')?.remove(); // automated tests
+if (!navigator.onLine || !localStorage.getItem('atlas-cloud-seen')) hideSplash();
+setTimeout(hideSplash, 3500);
+logoColour().catch(() => {});
+
+/** The logo's own colour (its most common strong colour), kept so the next splash starts in it. */
+async function logoColour() {
+  const img = new Image();
+  img.src = 'assets/icons/icon-48.png';
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, 48, 48);
+  const px = g.getImageData(0, 0, 48, 48).data;
+  const bins = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, gg, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]];
+    if (a < 200 || Math.max(r, gg, b) - Math.min(r, gg, b) < 60) continue; // skip white, grey, see-through
+    const k = `${r >> 4},${gg >> 4},${b >> 4}`;
+    const e = bins.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+    e.n++; e.r += r; e.g += gg; e.b += b; bins.set(k, e);
+  }
+  const best = [...bins.values()].sort((x, y) => y.n - x.n)[0];
+  if (!best) return;
+  const hex = '#' + [best.r, best.g, best.b].map((v) => Math.round(v / best.n).toString(16).padStart(2, '0')).join('');
+  document.documentElement.style.setProperty('--logo', hex);
+  try { localStorage.setItem('atlas-logo-color', hex); } catch { /* full */ }
+}
