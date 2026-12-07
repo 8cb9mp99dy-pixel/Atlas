@@ -16,12 +16,15 @@ Deno.serve(async (req) => {
   const token = new URL(req.url).searchParams.get('token') || '';
   if (token.length < 32) return new Response('Not found', { status: 404 });
   const hash = await sha256hex(token);
-  const res = await fetch(`${URL_}/rest/v1/atlas_data?select=data&ics_token_hash=eq.${hash}`, {
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
+  // Through a server-only function: the server role has no rights on the table itself.
+  const res = await fetch(`${URL_}/rest/v1/rpc/atlas_ics_get`, {
+    method: 'POST',
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token_hash: hash }),
   });
-  const rows = res.ok ? await res.json() : [];
-  if (!rows.length) return new Response('Not found', { status: 404 });
-  const body = buildIcs(docToIcsItems(rows[0].data || {}), { name: 'Atlas', tz: 'Europe/Amsterdam' });
+  const data = res.ok ? await res.json() : null;
+  if (!data || typeof data !== 'object') return new Response('Not found', { status: 404 });
+  const body = buildIcs(docToIcsItems(data), { name: 'Atlas', tz: 'Europe/Amsterdam' });
   return new Response(body, {
     headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=300', 'Content-Disposition': 'inline; filename="atlas.ics"' },
   });
