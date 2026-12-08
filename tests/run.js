@@ -5,6 +5,7 @@ import './theme.test.js';
 import './dom.test.js';
 import './dates.test.js';
 import './logic.test.js';
+import './v16.test.js';
 
 const results = await runAll();
 const failed = results.filter((r) => !r.ok);

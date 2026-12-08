@@ -29,7 +29,10 @@ export const DEFAULT_LAYOUT = {
   countdowns: { x: 18, y: 57, w: 6, h: 17 },
   notes: { x: 0, y: 74, w: 24, h: 15 },
   learning: { x: 0, y: 89, w: 12, h: 13 },
-  journal: { x: 12, y: 89, w: 12, h: 13 },
+  journal: { x: 12, y: 89, w: 12, h: 18 },
+  wellness: { x: 0, y: 107, w: 8, h: 14 },
+  quote: { x: 8, y: 107, w: 8, h: 9 },
+  review: { x: 16, y: 107, w: 8, h: 11 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */
@@ -71,12 +74,14 @@ export function findSpot(placed, size, maxY = 200) {
 }
 
 /** A card's frame. kind = card | postit (a note) | polaroid; tint = light | dark (notes). */
-export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label }) {
+export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label, href = '' }) {
+  const ext = /^https?:/.test(href);
   return html`<article class="pin pin-${kind} ${tint ? `tint-${tint}` : ''}" data-pin="${id}" aria-label="${label || title}"
     style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};z-index:${z}">
     <header class="pin-head">
       <button type="button" class="pin-grip" data-grip="${id}" aria-label="Move or resize ${title}: arrow keys move, Shift + arrows resize" title="Drag to move">${icon('grip-vertical')}</button>
-      ${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3>
+      ${href ? html`<a class="pin-open" href="${href}" ${ext ? raw('target="_blank" rel="noopener"') : ''} title="${ext ? `Open ${title} in its app` : `Open ${title}`}">${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3><span class="pin-open-ico" aria-hidden="true">${icon(ext ? 'external-link' : 'chevron-right')}</span></a>`
+        : html`${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3>`}
       <div class="pin-tools">${tools}</div>
     </header>
     <div class="pin-body">${body}</div>

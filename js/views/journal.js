@@ -10,7 +10,7 @@ import { bookEntries, bookHtml, bookMarkdown, longDay } from '../modules/journal
 import { makeZip } from '../modules/zip.js';
 
 const MOODS = [[1, 'frown', 'Bad'], [2, 'annoyed', 'Meh'], [3, 'meh', 'Okay'], [4, 'smile', 'Good'], [5, 'laugh', 'Great']];
-const ui = { busy: '', view: null, play: null, year: 'all', exporting: '' };
+const ui = { busy: '', view: null, play: null, year: 'all', exporting: '', recap: '' };
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
 const redraw = () => document.dispatchEvent(new CustomEvent('atlas:redraw'));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -55,6 +55,40 @@ act('jr-play', (el) => { ui.play = el.dataset.id; ui.view = null; });
 act('jr-close', () => { ui.view = null; ui.play = null; });
 act('jr-remove', (el) => removeWithUndo('images', el.dataset.id, 'Removed from the journal'));
 act('jr-year', (el) => { ui.year = el.value; });
+act('jr-fav', (el) => { const m = store.get('images', el.dataset.id); if (m) store.update('images', m.id, { fav: !m.fav }); });
+act('jr-recap', (el) => { ui.recap = el.dataset.value; });
+
+/** Pure: a month of the journal in numbers, and its best photos (starred first, then one per day). */
+export function monthRecap(doc, ym) {
+  const days = alive(doc.journal).filter((e) => e.date.slice(0, 7) === ym).sort((a, b) => a.date.localeCompare(b.date));
+  const moods = days.filter((e) => e.mood).map((e) => e.mood);
+  const words = days.reduce((n, e) => n + (String(e.text || '').match(/\S+/g) || []).length, 0);
+  const media = days.flatMap((e) => mediaOf(doc, e.id).filter((m) => m.kind !== 'video').map((m) => ({ ...m, day: e.date })));
+  const perDay = new Set(); const best = [];
+  for (const m of media.filter((x) => x.fav)) best.push(m);
+  for (const m of media) { if (!m.fav && !perDay.has(m.day)) { perDay.add(m.day); best.push(m); } }
+  const good = days.filter((e) => e.mood >= 4 && e.text).sort((a, b) => b.mood - a.mood || String(b.text).length - String(a.text).length)[0] || null;
+  return { written: days.filter((e) => String(e.text || '').trim()).length, mood: moods.length ? moods.reduce((a, b) => a + b, 0) / moods.length : null, moods: days.map((e) => [e.date, e.mood || 0]), words, photos: media.length, best: best.slice(0, 8), good };
+}
+const shiftYm = (ym, n) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+function recapHtml(doc, td) {
+  const ym = ui.recap || td.slice(0, 7);
+  const r = monthRecap(doc, ym);
+  const name = longDay(`${ym}-01`).split(' ').slice(2).join(' ');
+  return html`<section class="block jr-recap">
+    <div class="row-between"><h4>${icon('sparkles')} ${name} in your journal</h4>
+      <div class="row"><button type="button" class="icon-btn small" data-act="jr-recap" data-value="${shiftYm(ym, -1)}" aria-label="Month before">${icon('chevron-left')}</button>
+      <button type="button" class="icon-btn small" data-act="jr-recap" data-value="${shiftYm(ym, 1)}" aria-label="Month after" ${ym >= td.slice(0, 7) ? raw('disabled') : ''}>${icon('chevron-right')}</button></div></div>
+    <div class="kpis"><div class="kpi"><span class="muted tiny">Days written</span><b class="num">${r.written}</b></div>
+      <div class="kpi"><span class="muted tiny">Average mood</span><b class="num">${r.mood ? `${r.mood.toFixed(1)} · ${MOODS[Math.round(r.mood) - 1][2]}` : '—'}</b></div>
+      <div class="kpi"><span class="muted tiny">Words</span><b class="num">${r.words}</b></div>
+      <div class="kpi"><span class="muted tiny">Photos</span><b class="num">${r.photos}</b></div></div>
+    ${r.moods.length ? html`<div class="mood-strip big" aria-label="Mood each day">${r.moods.map(([d, m]) => html`<span class="ms m${m}" title="${longDay(d)}"></span>`)}</div>` : ''}
+    ${r.best.length ? html`<div class="jr-best">${r.best.map((m) => { const t = thumbUrl(m.id); return html`<button type="button" class="jr-best-tile" style="${t ? `background-image:url('${t}')` : ''}" data-act="jr-view" data-id="${m.id}" aria-label="Photo of ${longDay(m.day)}">${m.fav ? html`<span class="jr-star">${icon('star')}</span>` : ''}</button>`; })}</div>
+      <p class="muted tiny">Star a photo (on its day below) to keep it in the month's best.</p>` : html`<p class="muted small">No photos this month yet.</p>`}
+    ${r.good ? html`<blockquote class="jr-quote">“${String(r.good.text).slice(0, 220)}${String(r.good.text).length > 220 ? '…' : ''}”<span class="muted tiny"> · ${longDay(r.good.date)}</span></blockquote>` : ''}
+  </section>`;
+}
 act('form-jr-day', (f) => {
   const d = f.querySelector('[name="day"]').value;
   if (!d) return;
@@ -137,7 +171,7 @@ function mediaGrid(doc, e, editable = true) {
     return html`<div class="jr-tile ${isV ? 'is-video' : ''}">
       <button type="button" class="jr-thumb" style="${t ? `background-image:url('${t}')` : ''}" data-act="${isV ? 'jr-play' : 'jr-view'}" data-id="${m.id}" aria-label="${isV ? 'Play the video' : 'See the photo'}">
         ${isV ? html`<span class="jr-play">${icon('play')}</span>${m.duration ? html`<span class="jr-dur">${Math.floor(m.duration / 60)}:${String(m.duration % 60).padStart(2, '0')}</span>` : ''}` : ''}</button>
-      ${editable ? html`<button type="button" class="jr-x" data-act="jr-remove" data-id="${m.id}" aria-label="Remove">${icon('x')}</button>` : ''}
+      ${editable ? html`<button type="button" class="jr-x" data-act="jr-remove" data-id="${m.id}" aria-label="Remove">${icon('x')}</button>${isV ? '' : html`<button type="button" class="jr-fav ${m.fav ? 'on' : ''}" data-act="jr-fav" data-id="${m.id}" aria-pressed="${!!m.fav}" aria-label="${m.fav ? 'Starred' : 'Star this photo'}">${icon('star')}</button>`}` : ''}
     </div>`;
   })}</div>`;
 }
@@ -167,6 +201,7 @@ export function journalPanel(ctx) {
       <div class="moods" role="radiogroup" aria-label="Today's mood">${MOODS.map(([n, ic, label]) => html`<button type="button" role="radio" aria-checked="false" class="mood m${n}" data-act="jr-mood" data-day="${td}" data-value="${n}" title="${label}" aria-label="${label}">${icon(ic)}</button>`)}</div>
       <div class="row"><button type="button" class="btn small btn-primary" data-act="jr-write" data-day="${td}">${icon('pencil')} Write about today</button>
       <button type="button" class="btn small" data-act="journal-media" data-day="${td}">${icon('camera')} Photos or videos</button></div></article>`}
+    ${recapHtml(doc, td)}
     <form data-form="jr-day" class="row jr-other"><span class="muted small">Another day:</span><input name="day" type="date" class="input" max="${td}" aria-label="Day to write about"><button class="btn small">Open</button></form>
     ${past.map((e) => { const ym = e.date.slice(0, 7); const h = ym !== month ? html`<h5 class="jr-month">${longDay(`${ym}-01`).split(' ').slice(2).join(' ')}</h5>` : ''; month = ym; return html`${h}${dayCard(doc, e, td)}`; })}
     <section class="block jr-export">

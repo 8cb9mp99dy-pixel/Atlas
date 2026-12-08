@@ -28,6 +28,7 @@ export function icsFold(line) {
 }
 
 const dateVal = (ymd) => ymd.replace(/-/g, '');
+const RRULE = { daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'FREQ=WEEKLY', biweekly: 'FREQ=WEEKLY;INTERVAL=2', monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' };
 function nextDay(ymd) {
   const [y, m, d] = ymd.split('-').map(Number);
   const x = new Date(Date.UTC(y, m - 1, d + 1));
@@ -70,6 +71,12 @@ export function buildIcs(items, { name = 'Atlas', tz = 'Europe/Amsterdam' } = {}
     if (it.notes) L.push(`DESCRIPTION:${icsEscape(it.notes)}`);
     if (it.location) L.push(`LOCATION:${icsEscape(it.location)}`);
     if (it.category) L.push(`CATEGORIES:${icsEscape(it.category)}`);
+    if (it.url) L.push(`URL:${String(it.url).replace(/[\r\n]/g, '')}`);
+    if (it.repeat && RRULE[it.repeat.freq]) {
+      const until = it.repeat.until ? `;UNTIL=${dateVal(it.repeat.until)}${it.allDay || !it.startTime ? '' : 'T235959Z'}` : '';
+      L.push(`RRULE:${RRULE[it.repeat.freq]}${until}`);
+      for (const x of it.repeat.skip || []) L.push(it.allDay || !it.startTime ? `EXDATE;VALUE=DATE:${dateVal(x)}` : `EXDATE;TZID=${tz}:${local(x, it.startTime)}`);
+    }
     L.push(`STATUS:${it.cancelled ? 'CANCELLED' : 'CONFIRMED'}`);
     if (it.allDay || !it.startTime) L.push('TRANSP:TRANSPARENT');
     L.push('END:VEVENT');
@@ -84,7 +91,7 @@ export function docToIcsItems(doc) {
   const cancelled = (r) => !!r.deletedAt;
   for (const e of doc.events || []) {
     out.push({ uid: `ev-${e.id}`, title: e.title, start: e.start, end: e.end, startTime: e.allDay ? null : e.startTime,
-      endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay, notes: e.notes, category: e.kind, updatedAt: e.updatedAt, cancelled: cancelled(e) });
+      endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay, notes: e.notes, location: e.location, url: e.url, repeat: e.repeat, category: e.kind, updatedAt: e.updatedAt, cancelled: cancelled(e) });
   }
   for (const b of doc.blocked || []) {
     out.push({ uid: `blk-${b.id}`, title: b.label || 'Blocked', start: b.start, end: b.end, allDay: true, category: 'blocked',

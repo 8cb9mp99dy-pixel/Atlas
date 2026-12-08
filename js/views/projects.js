@@ -2,6 +2,7 @@
 // Done) you drag between columns. A card becomes a reminder in one click.
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
+import { emojiBtn } from '../modules/style.js';
 import { projectProgress, isStale, projectTouched } from '../modules/select.js';
 import { fmtDate, fmtRelDay, ymd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, ring, colourPick } from '../modules/ui.js';
@@ -92,7 +93,7 @@ export function projectPanel(ctx, id) {
   const body = html`
     ${cover ? html`<div class="cover slim" style="background-image:url('${cover}')"></div>` : ''}
     <div class="goal-head">${ring(prog.p, 56)}
-      <div class="grow">${field('projects', p, 'title', { cls: 'title-input', label: 'Project' })}
+      <div class="grow"><div class="row title-row">${emojiBtn('projects', p)}${field('projects', p, 'title', { cls: 'title-input grow', label: 'Project' })}</div>
         ${field('projects', p, 'description', { placeholder: 'What is it?', cls: 'why', label: 'Description' })}</div>
       ${stale ? html`<span class="badge warn">stale</span>` : ''}</div>
     <div class="form-grid">

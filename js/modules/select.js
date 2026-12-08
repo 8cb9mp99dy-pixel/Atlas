@@ -81,11 +81,41 @@ export function datedItems(doc, ext = []) {
   const out = [];
   const calColour = Object.fromEntries((doc.settings?.calendars || []).map((c) => [c.id, c.color]));
   for (const e of ext || []) out.push({ id: e.id, kind: 'linked', color: calColour[e.calId] || undefined, title: e.title, start: e.start, end: e.end || e.start, startTime: e.allDay ? null : e.startTime, endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay, where: e.where, calName: e.calName, ref: { coll: 'linked', id: e.id } });
-  for (const e of alive(doc.events)) out.push({ id: `ev-${e.id}`, kind: e.kind || 'personal', title: e.title, start: e.start, end: e.end || e.start, startTime: e.allDay ? null : e.startTime, endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay || !e.startTime, color: e.color, ref: { coll: 'events', id: e.id } });
+  for (const e of alive(doc.events)) {
+    for (const o of occurrences(e)) out.push({ id: o.first ? `ev-${e.id}` : `ev-${e.id}-${o.start}`, kind: e.kind || 'personal', title: `${e.emoji ? `${e.emoji} ` : ''}${e.title}`, start: o.start, end: o.end, startTime: e.allDay ? null : e.startTime, endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay || !e.startTime, color: e.color, where: e.location || '', repeats: !!(e.repeat && e.repeat.freq && e.repeat.freq !== 'none'), ref: { coll: 'events', id: e.id } });
+  }
   for (const m of alive(doc.milestones)) if (m.due) out.push({ id: `ms-${m.id}`, kind: 'deadline', title: m.title, start: m.due, end: m.due, allDay: true, done: m.done, ref: { coll: 'milestones', id: m.id } });
   for (const p of alive(doc.projects)) if (p.deadline) out.push({ id: `pj-${p.id}`, kind: 'deadline', title: `${p.title} due`, start: p.deadline, end: p.deadline, allDay: true, ref: { coll: 'projects', id: p.id } });
   for (const b of alive(doc.blocked)) out.push({ id: `blk-${b.id}`, kind: 'blocked', title: b.label, start: b.start, end: b.end || b.start, allDay: true, ref: { coll: 'blocked', id: b.id } });
   return out;
+}
+/* ---- Repeating events (Apple Calendar's Repeat): every day, week, 2 weeks, month, year ---- */
+export const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']];
+/** Each time an event happens: [{ start, end, first }], at most 3 years ahead (or until its end). Pure. */
+export function occurrences(e, { years = 3, max = 800 } = {}) {
+  const freq = e.repeat && e.repeat.freq;
+  const end0 = e.end || e.start;
+  if (!e.start || !freq || freq === 'none') return [{ start: e.start, end: end0, first: true }];
+  const span = daysBetween(parseYmd(e.start), parseYmd(end0));
+  const s0 = parseYmd(e.start);
+  const limit = e.repeat.until || ymd(new Date(s0.getFullYear() + years, s0.getMonth(), s0.getDate()));
+  const skip = new Set(e.repeat.skip || []);
+  const out = [];
+  for (let i = 0; out.length < max && i < 5000; i++) {
+    let d;
+    if (freq === 'daily' || freq === 'weekdays') d = addDays(s0, i);
+    else if (freq === 'weekly') d = addDays(s0, i * 7);
+    else if (freq === 'biweekly') d = addDays(s0, i * 14);
+    else if (freq === 'monthly') { d = new Date(s0.getFullYear(), s0.getMonth() + i, s0.getDate()); if (d.getDate() !== s0.getDate()) continue; }
+    else if (freq === 'yearly') { d = new Date(s0.getFullYear() + i, s0.getMonth(), s0.getDate()); if (d.getMonth() !== s0.getMonth()) continue; }
+    else break;
+    const k = ymd(d);
+    if (k > limit) break;
+    if (freq === 'weekdays' && (d.getDay() === 0 || d.getDay() === 6)) continue;
+    if (skip.has(k)) continue;
+    out.push({ start: k, end: ymd(addDays(d, span)), first: i === 0 });
+  }
+  return out.length ? out : [{ start: e.start, end: end0, first: true }];
 }
 /** Items touching each day of [from, from+days). → { 'YYYY-MM-DD': [items] } */
 export function byDay(items, fromYmd, days) {

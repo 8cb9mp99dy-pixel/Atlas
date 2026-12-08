@@ -457,7 +457,7 @@
 .habit-name { font-size: .9rem; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hday { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--text) 22%, transparent); background: none; display: grid; place-items: center; cursor: pointer; padding: 0; color: var(--on-accent); transition: transform var(--dur) var(--ease); }
 .hday.today { border-color: var(--text); }
-.hday.on { background: var(--text); border-color: var(--text); }
+.hday.on { background: var(--rc, var(--text)); border-color: var(--rc, var(--text)); }
 .hday .icon { width: .8rem; height: .8rem; stroke-width: 3; }
 .hday:active { transform: scale(.9); }
 .streak { display: inline-flex; align-items: center; gap: .125rem; font-size: .85rem; justify-content: flex-end; }
@@ -561,3 +561,58 @@
 .jr-mini { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.5rem; background: var(--card-2) center / cover no-repeat; color: #fff; }
 .jr-mini .icon { width: 0.9rem; height: 0.9rem; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)); }
 .ftimer-adj .chip { height: 1.75rem; min-width: 2.1rem; padding: 0 0.5rem; font-size: 0.8rem; }
+
+/* 1.6: a card's title opens its page (or its app, for cards that come from another app). */
+.pin-open { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: 0.625rem; margin: -0.25rem; padding: 0.25rem; cursor: pointer; }
+.pin-open:hover { background: var(--card-2); }
+.pin-open:focus-visible { outline: 2px solid var(--text); }
+.pin-open-ico { display: grid; place-items: center; color: var(--muted); opacity: 0; transition: opacity 160ms var(--ease), transform 160ms var(--ease); }
+.pin-open-ico .icon { width: 0.875rem; height: 0.875rem; }
+.pin-open:hover .pin-open-ico, .pin-open:focus-visible .pin-open-ico { opacity: 1; transform: translateX(2px); }
+@media (hover: none) { .pin-open-ico { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .pin-open-ico { transition: none; } }
+.pin[data-pin="wellness"] { --hue: #1C9BD8; } .pin[data-pin="quote"] { --hue: #A16207; } .pin[data-pin="review"] { --hue: #0F9D8A; }
+.goal-tile[style*="--gc"]:not(.has-photo) { background: linear-gradient(140deg, var(--gc), color-mix(in srgb, var(--gc) 55%, black)); }
+.goal-tile[style*="--gc"] .gt-bar i { background: var(--gc); }
+
+/* ---------- 1.6: notes with your colour and emoji ---------- */
+.note.has-colour { background: color-mix(in srgb, var(--nc) 22%, var(--card)); border-color: color-mix(in srgb, var(--nc) 45%, transparent); }
+.note.has-colour.is-dark { background: color-mix(in srgb, var(--nc) 30%, #111); }
+.note-emoji { font-size: 1.4rem; line-height: 1; display: block; margin-bottom: 0.25rem; }
+.note-wall.big { columns: 19rem auto; }
+.note-tools .colour-pick input { width: 1.4rem; height: 1.4rem; }
+
+/* ---------- 1.6: water & sleep, quote, week in review ---------- */
+.well { display: grid; gap: 0.75rem; }
+.well-row { display: grid; gap: 0.375rem; }
+.well-row .lbl { display: flex; align-items: center; gap: 0.375rem; }
+.glasses { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.glass { display: grid; place-items: center; width: 2rem; height: 2.25rem; border-radius: 0.5rem 0.5rem 0.75rem 0.75rem; border: 1.5px solid var(--hairline); background: none; color: var(--muted); cursor: pointer; }
+.glass .icon { width: 0.95rem; height: 0.95rem; }
+.glass.on { background: #1C9BD8; border-color: #1C9BD8; color: #fff; }
+.glass.plus { border-style: dashed; }
+.sleep-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.well-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.375rem; height: 2.5rem; }
+.well-week span { display: flex; align-items: flex-end; gap: 2px; background: var(--card-2); border-radius: 0.375rem; padding: 2px; }
+.well-week i { flex: 1; border-radius: 0.25rem; } .well-week .ww { background: #1C9BD8; } .well-week .ws { background: #7048E8; }
+.quote { margin: 0; display: grid; gap: 0.5rem; }
+.quote blockquote { margin: 0; font-size: 1.15rem; line-height: 1.4; font-weight: 600; letter-spacing: -0.01em; }
+.quote blockquote::before { content: '“'; font-size: 2rem; line-height: 0; vertical-align: -0.6rem; margin-right: 0.15rem; color: var(--hue); }
+.review-card { display: grid; gap: 0.625rem; color: inherit; text-decoration: none; }
+.review-card.is-sunday { padding: 0.5rem; border-radius: 0.875rem; background: color-mix(in srgb, var(--hue) 12%, var(--card)); }
+.rv-nums { display: flex; gap: 1.25rem; } .rv-nums > span { display: grid; } .rv-nums b { font-size: 1.5rem; }
+.review-card .btn { justify-self: start; }
+
+/* 1.6: the news card changes kind on tap; every story has a picture or a tile; small ones show text */
+.news-switch { display: inline-flex; align-items: center; gap: 0.375rem; margin: 0 0 0.625rem; padding: 0.3rem 0.75rem; border: 0; border-radius: 999px; background: var(--card-2); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 650; cursor: pointer; }
+.news-switch .icon { width: 0.85rem; height: 0.85rem; }
+.news-switch .icon:last-child { opacity: .55; }
+.news-switch:active { transform: scale(.97); }
+.news-img.none, .news-lead-img.none { background: linear-gradient(135deg, color-mix(in srgb, var(--nh, #5B6CE0) 85%, #000), color-mix(in srgb, var(--nh, #5B6CE0) 55%, #fff)); color: #fff !important; }
+.news-card .news-rest .news-row { height: auto; min-height: 4.25rem; align-items: start; }
+.news-card .news-rest .news-sum { -webkit-line-clamp: 2; font-size: 0.8rem; }
+.pin[data-pin="news"] .pin-body { overflow-y: auto; }
+.jr-text { width: 100%; min-height: 4.5rem; max-height: 14rem; resize: vertical; field-sizing: content; padding: 0.5rem 0.75rem; border: 0; border-radius: 0.875rem; background: var(--card-2); color: var(--text); font: inherit; font-size: 0.92rem; line-height: 1.45; }
+.jr-media-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.year-line.compact { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.year-line.compact .progress { flex: 1; height: 3px; }

@@ -2,9 +2,10 @@
 // drag to reorder; repeating reminders make the next one when ticked.
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
+import { emojiBtn, rc } from '../modules/style.js';
 import { reminderBuckets } from '../modules/select.js';
 import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
-import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo } from '../modules/ui.js';
+import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
 
 const VIEWS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['nodate', 'No date'], ['done', 'Done']];
 const ui = { view: 'today', tag: '', open: null };
@@ -65,11 +66,11 @@ export function remindersPanel(ctx, params, query) {
     ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
     <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
       <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
-    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${ui.open === r.id ? 'is-open' : ''}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
+    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${ui.open === r.id ? 'is-open' : ''}" style="${rc(r)}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
       <div class="rem-main">
         <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
         <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" ${r.status === 'done' ? raw('checked') : ''} aria-label="Done: ${r.title}"><span class="box"></span></label>
-        ${field('reminders', r, 'title', { cls: 'grow', label: 'Title' })}
+        ${emojiBtn('reminders', r, { size: 'small' })}${field('reminders', r, 'title', { cls: 'grow', label: 'Title' })}
         ${field('reminders', r, 'due', { type: 'date', cls: 'date', label: 'Due date' })}
         ${select('reminders', r, 'priority', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], { label: 'Priority' })}
         <button type="button" class="icon-btn small" data-act="rem-snooze" data-id="${r.id}" title="Snooze 1 day" aria-label="Snooze one day">${icon('clock')}</button>
@@ -84,6 +85,7 @@ export function remindersPanel(ctx, params, query) {
         <label>Tags ${field('reminders', r, 'tags', { type: 'tags', placeholder: 'uni, admin', label: 'Tags' })}</label>
         <label>Project ${select('reminders', r, 'projectId', [['', '—'], ...projects.map((p) => [p.id, p.title])], { label: 'Project' })}</label>
         <label>Goal ${select('reminders', r, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])], { label: 'Goal' })}</label>
+        <label>Colour ${colourPick(r.color || '#E5533D', { act: 'rec-colour', label: 'Reminder colour', data: { coll: 'reminders', id: r.id } })}</label>
         <label class="full">Notes ${textarea('reminders', r, 'notes', { placeholder: 'Notes', rows: 2 })}</label>
       </div>` : ''}
     </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;

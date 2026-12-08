@@ -16,9 +16,11 @@ import { actions, act, applyEdit, toast, removeWithUndo } from './modules/ui.js'
 import { PINS, NOTE_TINTS } from './pins/pins.js';
 import { placePins, pinFrame, wireBoard, boardHeight, isDragging } from './modules/board.js';
 import { drawMap } from './modules/map.js';
+import { drawWorldCard } from './modules/world.js';
+import { countryRows, countryColours } from './views/world.js';
 import { seed } from './modules/seed.js';
 import { completeReminder, addReminderFromText, remindersPanel } from './views/reminders.js';
-import { moneyPanel } from './views/money.js';
+import { moneyPanel, incomePanel } from './views/money.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
@@ -28,6 +30,7 @@ import { guessKind } from './pins/life.js';
 import { settingsPanel } from './views/settings.js';
 import { newsPanel } from './views/news.js';
 import { journalPanel } from './views/journal.js';
+import { habitsPanel, focusPanel, countdownsPanel, learningPanel, notesPanel, wellnessPanel, reviewPanel } from './views/life-pages.js';
 import { onMedia } from './modules/media.js';
 import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
@@ -52,7 +55,7 @@ function ctx() {
 try { localStorage.removeItem('atlas-claude'); localStorage.removeItem('atlas-claude-chat'); } catch {}
 
 const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
-const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track';
+const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track, .tg-scroll, .world-side';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
   if (!el || el === document.body) return null;
@@ -117,7 +120,7 @@ function renderBoard(c) {
     seen.add(p.id);
     let markup;
     try {
-      markup = String(pinFrame({ ...p, body: p.body(c), tools: p.tools ? p.tools(c) : '', pos: layout[p.id], z: layout[p.id].z || 1 }));
+      markup = String(pinFrame({ ...p, href: typeof p.href === 'function' ? p.href(c) : p.href || '', body: p.body(c), tools: p.tools ? p.tools(c) : '', pos: layout[p.id], z: layout[p.id].z || 1 }));
     } catch (e) {
       console.error(e);
       markup = String(pinFrame({ ...p, body: html`<p class="warn small">This pin couldn't be drawn: ${e.message}</p>`, tools: '', pos: layout[p.id] }));
@@ -143,6 +146,18 @@ function renderBoard(c) {
     } else board.append(next);
   }
   for (const el of board.querySelectorAll('[data-pin]')) if (!seen.has(el.dataset.pin)) el.remove();
+  const wc = board.querySelector('[data-world-card]');
+  if (wc) {
+    const rows = countryRows(c.doc);
+    const key = JSON.stringify([rows.map((r) => [r.code, r.status]), countryColours(c.settings), document.documentElement.dataset.theme, wc.clientWidth, wc.clientHeight]);
+    if (wc._key !== key) {
+      wc._key = key;
+      const status = Object.fromEntries(rows.map((r) => [r.code, r.status]));
+      const dark = document.documentElement.dataset.theme === 'dark';
+      drawWorldCard(wc, (code) => status[code] || null, countryColours(c.settings), { land: dark ? '#3A3A3F' : '#D4D4D8', line: dark ? '#17171A' : '#FFFFFF' })
+        .catch(() => { wc._key = ''; });
+    }
+  }
   const mini = board.querySelector('[data-mini-map]');
   if (mini) {
     const key = JSON.stringify(store.list('places').map((p) => [p.id, p.lat, p.lng, p.status])) + document.documentElement.dataset.theme;
@@ -157,6 +172,7 @@ function renderBoard(c) {
 /* ---------- The panel over the board ---------- */
 const PANELS = {
   money: (c) => moneyPanel(c),
+  income: (c) => incomePanel(c),
   reminders: (c, r) => remindersPanel(c, r.params, r.query),
   goals: (c) => goalsPanel(c),
   goal: (c, r) => goalPanel(c, r.params[0]),
@@ -168,6 +184,13 @@ const PANELS = {
   settings: (c, r) => settingsPanel(c, r.params),
   news: () => newsPanel(),
   journal: (c) => journalPanel(c),
+  habits: (c) => habitsPanel(c),
+  focus: (c) => focusPanel(c),
+  countdowns: (c) => countdownsPanel(c),
+  learning: (c) => learningPanel(c),
+  notes: (c) => notesPanel(c),
+  wellness: (c) => wellnessPanel(c),
+  review: (c) => reviewPanel(c),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -197,7 +220,7 @@ function renderPanel(c) {
     if (!panelRoot.contains(document.activeElement)) panelRoot.querySelector('.panel-head [data-act="close-panel"]')?.focus({ preventScroll: true });
   } else patch(panelRoot, markup);
   mountCalendar(panelRoot, c);
-  if (route.name === 'places') mountPlacesMap(panelRoot);
+  if (route.name === 'places') mountPlacesMap(panelRoot, c);
 }
 
 /* ---------- The top bar ---------- */
@@ -329,7 +352,7 @@ function capture(type, text) {
     const src = q.replace(/€?\s*\d[\d.,]*\s*€?/, ' ').replace(/\s+/g, ' ').replace(/[,:·-]\s*$/, '').trim();
     const value = amount ? Number(amount[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) : null;
     const r = store.add('income', { date: today(), source: src, description: '', amount: value, kind: 'invoice', status: 'expected', invoiceNumber: '' });
-    go('money');
+    go('income');
     toast('Expected income added', { undo: () => store.purge('income', r.id) });
   }
 }
@@ -361,7 +384,7 @@ document.addEventListener('atlas:act', (e) => { actions[e.detail]?.(document.bod
 document.addEventListener('atlas:capture', (e) => { topUi.type = e.detail; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); });
 
 /* ---------- Events: one listener each for the whole page ---------- */
-const VALUE_ACT = (el) => el.matches('select, input[type=color], input[type=range], input[type=text], input[type=number], input[type=date]');
+const VALUE_ACT = (el) => el.matches('select, input[type=color], input[type=range], input[type=text], input[type=number], input[type=date], textarea');
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || VALUE_ACT(el)) return;
@@ -466,7 +489,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal' };
+const GO = { h: 'home', i: 'income', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {
@@ -502,7 +525,7 @@ function onRoute() {
   }
   render();
   if (prev.name !== 'home' && route.name === 'home') {
-    const pin = { journal: 'journal', goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
+    const pin = { journal: 'journal', income: 'money', goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
     board.querySelector(`[data-pin="${pin}"] .pin-grip`)?.focus({ preventScroll: true });
   }
 }

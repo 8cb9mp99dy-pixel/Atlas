@@ -8,6 +8,7 @@ import { fmtMoney } from '../modules/money.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, ring } from '../modules/ui.js';
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { go } from '../modules/router.js';
+import { emo, rc, styleTools } from '../modules/style.js';
 
 const AREAS = [['money', 'Money'], ['sport', 'Sport'], ['study', 'Study'], ['career', 'Career'], ['travel', 'Travel'], ['personal', 'Personal'], ['custom', 'Other']];
 const STATUS = [['active', 'Active'], ['paused', 'Paused'], ['done', 'Done'], ['dropped', 'Dropped']];
@@ -57,22 +58,97 @@ act('ms-add', (el) => {
 act('ms-toggle', (el) => { const m = store.get('milestones', el.dataset.id); store.update('milestones', m.id, { done: !m.done, doneAt: m.done ? null : new Date().toISOString() }); });
 act('ms-delete', (el) => removeWithUndo('milestones', el.dataset.id, 'Milestone deleted'));
 
+/** What a goal needs from here: left to go, per month / per week until its date, on track or not. Pure. */
+export function goalNeeds(doc, g, pockets, td) {
+  const p = goalProgress(doc, g, pockets);
+  const daysLeft = g.targetDate ? Math.round((Date.parse(g.targetDate) - Date.parse(td)) / 86400000) : null;
+  const months = daysLeft != null ? Math.max(daysLeft / 30.44, 0) : null;
+  let left = null; let unit = ''; let money = false; let have = null; let target = null; let next = '';
+  if (g.mode === 'numeric' && +g.target) { target = +g.target; have = +g.current || 0; left = Math.max(0, target - have); unit = g.unit || ''; money = /€|eur/i.test(unit); }
+  else if (g.mode === 'linked') {
+    const pk = pockets.find((x) => x.id === g.pocketId);
+    target = +g.target || +(pk && pk.target) || 0; have = pk ? +pk.saved || 0 : 0; left = target ? Math.max(0, target - have) : null; money = true;
+  } else if (g.mode === 'milestones') {
+    const ms = (doc.milestones || []).filter((m) => !m.deletedAt && m.goalId === g.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    have = ms.filter((m) => m.done).length; target = ms.length; left = target - have; unit = 'steps';
+    next = (ms.find((m) => !m.done) || {}).title || '';
+  }
+  const perMonth = left != null && months && months > 0.2 ? left / months : null;
+  // On track: progress against the time gone since the goal was made.
+  let pace = null;
+  if (g.targetDate && g.createdAt && p < 1) {
+    const total = (Date.parse(g.targetDate) - Date.parse(g.createdAt.slice(0, 10))) / 86400000;
+    const gone = (Date.parse(td) - Date.parse(g.createdAt.slice(0, 10))) / 86400000;
+    if (total > 0) pace = p >= Math.min(1, gone / total) - 0.05 ? 'on track' : 'behind';
+  }
+  if (p >= 1) pace = 'reached';
+  return { p, daysLeft, left, unit, money, have, target, perMonth, perWeek: perMonth != null ? perMonth / 4.345 : null, next, pace };
+}
+const fmtQty = (n, unit, money) => (money ? fmtMoney(n, { whole: true }) : `${Math.round(n * 10) / 10}${unit ? ` ${unit}` : ''}`);
+act('goal-from-pocket', (el) => {
+  const pk = (window.__atlasPockets || []).find((x) => x.id === el.dataset.id);
+  const g = store.add('goals', { title: pk ? pk.name : 'New goal', why: '', area: 'money', status: 'active', mode: 'linked', pocketId: el.dataset.id, percent: 0, pinned: true, targetDate: null, notes: '', coverId: null, focus: [50, 50] });
+  go('goal', [g.id]);
+});
+
 export function goalsPanel(ctx) {
   const pockets = ctx.src('trackr').payload?.pockets || [];
+  window.__atlasPockets = pockets;
   const all = store.list('goals');
-  const shown = all.filter((g) => (ui.show === 'active' ? (g.status === 'active' || g.status === 'paused' || !g.status) : g.status === 'done' || g.status === 'dropped'));
+  const active = all.filter((g) => g.status === 'active' || g.status === 'paused' || !g.status);
+  const archived = all.filter((g) => g.status === 'done' || g.status === 'dropped');
+  const shown = ui.show === 'active' ? active : archived;
+  const needs = new Map(all.map((g) => [g.id, goalNeeds(ctx.doc, g, pockets, ctx.td)]));
+  const avg = active.length ? active.reduce((s, g) => s + needs.get(g.id).p, 0) / active.length : 0;
+  const yr = ctx.td.slice(0, 4);
+  const reached = all.filter((g) => g.status === 'done' && String(g.doneAt || '').startsWith(yr)).length;
+  const linked = active.filter((g) => g.mode === 'linked');
+  const linkedSaved = linked.reduce((s, g) => s + (needs.get(g.id).have || 0), 0);
+  const linkedTarget = linked.reduce((s, g) => s + (needs.get(g.id).target || 0), 0);
+  const behind = active.filter((g) => needs.get(g.id).pace === 'behind').length;
+  const usedPockets = new Set(all.filter((g) => g.mode === 'linked').map((g) => g.pocketId));
+  const card = (g) => {
+    const n = needs.get(g.id); const t = thumbUrl(g.coverId);
+    const pk = g.mode === 'linked' ? pockets.find((x) => x.id === g.pocketId) : null;
+    const rems = store.list('reminders').filter((r) => r.goalId === g.id && r.status !== 'done').length;
+    const projs = store.list('projects').filter((x) => x.goalId === g.id).length;
+    return html`<a class="gd-card" href="#/goal/${g.id}" style="${rc(g)}">
+      <span class="gd-cover" style="${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">${t ? '' : html`<span class="gd-emoji">${g.emoji || ''}</span>`}${n.pace ? html`<span class="gd-pace ${n.pace.replace(' ', '-')}">${n.pace}</span>` : ''}</span>
+      <span class="gd-body">
+        <b class="gd-title">${emo(g)}${g.title}</b>
+        <span class="gd-prog"><span class="progress"><i style="width:${Math.round(n.p * 100)}%"></i></span><b class="num">${Math.round(n.p * 100)}%</b></span>
+        <span class="gd-facts">
+          ${n.target != null && n.target !== 0 ? html`<span><span class="muted tiny">Now</span><b class="num">${fmtQty(n.have || 0, n.unit, n.money)}</b><span class="muted tiny">of ${fmtQty(n.target, n.unit, n.money)}</span></span>` : ''}
+          ${n.left != null && n.left > 0 ? html`<span><span class="muted tiny">To go</span><b class="num">${fmtQty(n.left, n.unit, n.money)}</b></span>` : ''}
+          ${n.perMonth != null && n.left > 0 ? html`<span><span class="muted tiny">It takes</span><b class="num">${fmtQty(n.perMonth, n.unit, n.money)}</b><span class="muted tiny">a month${n.perWeek >= 1 || n.money ? ` · ${fmtQty(n.perWeek, n.unit, n.money)} a week` : ''}</span></span>` : ''}
+          ${n.daysLeft != null ? html`<span><span class="muted tiny">${n.daysLeft >= 0 ? 'Days left' : 'Overdue'}</span><b class="num">${Math.abs(n.daysLeft)}</b><span class="muted tiny">${fmtDate(g.targetDate)}</span></span>` : html`<span><span class="muted tiny">Date</span><b>none</b><span class="muted tiny">set one to see the pace</span></span>`}
+        </span>
+        ${n.next ? html`<span class="small">${icon('arrow-right')} Next step: <b>${n.next}</b></span>` : ''}
+        <span class="gd-links">${pk ? html`<span class="badge">${icon('coins')} ${pk.name} · ${fmtMoney(pk.saved, { whole: true })}</span>` : g.mode === 'linked' ? html`<span class="badge warn">No pocket chosen</span>` : ''}
+          ${projs ? html`<span class="badge">${icon('folder-kanban')} ${projs}</span>` : ''}${rems ? html`<span class="badge">${icon('bell')} ${rems}</span>` : ''}</span>
+      </span>
+    </a>`;
+  };
   const body = html`
-    <div class="row-between"><div class="chips">${chip('Active', { on: ui.show === 'active', act: 'goals-show', value: 'active' })}${chip(`Archive (${all.filter((g) => g.status === 'done' || g.status === 'dropped').length})`, { on: ui.show === 'archive', act: 'goals-show', value: 'archive' })}</div>
+    <div class="gd-kpis">
+      <div class="kpi"><span class="lbl">Active goals</span><b class="num big-num">${active.length}</b>${behind ? html`<span class="small loss">${behind} behind</span>` : html`<span class="small muted">all on track</span>`}</div>
+      <div class="kpi"><span class="lbl">Average progress</span><b class="num big-num">${Math.round(avg * 100)}%</b></div>
+      <div class="kpi"><span class="lbl">Reached in ${yr}</span><b class="num big-num">${reached}</b></div>
+      <div class="kpi"><span class="lbl">Saved in linked pockets</span><b class="num big-num">${fmtMoney(linkedSaved, { whole: true })}</b>${linkedTarget ? html`<span class="small muted">of ${fmtMoney(linkedTarget, { whole: true })}</span>` : ''}</div>
+    </div>
+    <div class="row-between"><div class="chips">${chip(`Active (${active.length})`, { on: ui.show === 'active', act: 'goals-show', value: 'active' })}${chip(`Archive (${archived.length})`, { on: ui.show === 'archive', act: 'goals-show', value: 'archive' })}</div>
       <button type="button" class="btn btn-primary" data-act="new-goal">${icon('plus')} New goal</button></div>
-    ${shown.length ? html`<div class="card-wall">${shown.map((g) => {
-      const p = goalProgress(ctx.doc, g, pockets); const t = thumbUrl(g.coverId);
-      return html`<a class="goal-card" href="#/goal/${g.id}">
-        <span class="goal-card-cover" style="${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">${t ? '' : icon('target')}</span>
-        <span class="goal-card-txt"><b>${g.title}</b><span class="progress"><i style="width:${Math.round(p * 100)}%"></i></span>
-          <span class="muted small">${g.status === 'done' ? `Reached ${g.doneAt ? fmtDate(g.doneAt.slice(0, 10)) : ''}` : `${Math.round(p * 100)}%${g.targetDate ? ` · by ${fmtDate(g.targetDate)}` : ''}`}${g.pinned ? ' · on the board' : ''}</span></span>
-      </a>`;
-    })}</div>` : empty(ui.show === 'active' ? 'No goal yet.' : 'Nothing archived yet.', ui.show === 'active' ? 'New goal' : null, 'new-goal')}`;
-  return panelShell({ title: 'Goals', sub: 'Pinned goals show on the board', body, wide: true });
+    ${shown.length ? html`<div class="gd-grid">${shown.map(card)}</div>` : empty(ui.show === 'active' ? 'No goal yet.' : 'Nothing archived yet.', ui.show === 'active' ? 'New goal' : null, 'new-goal')}
+    <section class="block"><h4>${icon('coins')} Trackr pockets</h4>
+      ${pockets.length ? html`<ul class="gd-pockets">${pockets.map((pk) => {
+        const g = all.find((x) => x.mode === 'linked' && x.pocketId === pk.id && !x.deletedAt);
+        const pct = pk.target ? Math.min(1, pk.saved / pk.target) : null;
+        return html`<li><span class="grow"><b>${pk.name}</b><span class="muted tiny"> · ${fmtMoney(pk.saved, { whole: true })}${pk.target ? ` of ${fmtMoney(pk.target, { whole: true })}` : ''}</span>
+          ${pct != null ? html`<span class="progress"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</span>
+          ${g ? html`<a class="btn small" href="#/goal/${g.id}">${icon('target')} ${g.title}</a>` : html`<button type="button" class="btn small" data-act="goal-from-pocket" data-id="${pk.id}">${icon('plus')} Make it a goal</button>`}</li>`;
+      })}</ul>${usedPockets.size ? '' : html`<p class="muted tiny">Link a goal to a pocket and its progress follows Trackr by itself.</p>`}` : html`<p class="muted small">Connect Trackr (Settings → Connections) to follow your pockets here.</p>`}
+    </section>`;
+  return panelShell({ title: 'Goals', sub: 'Everything you are working towards, and what each one takes', body, wide: true });
 }
 
 export function goalPanel(ctx, id) {
@@ -97,6 +173,7 @@ export function goalPanel(ctx, id) {
     <div class="goal-head">
       ${ring(p, 64)}
       <div class="grow">${field('goals', g, 'title', { cls: 'title-input', label: 'Goal' })}
+        ${styleTools('goals', g, { label: 'Goal colour' })}
         ${field('goals', g, 'why', { placeholder: 'Why it matters', cls: 'why', label: 'Why' })}</div>
     </div>
     <div class="form-grid">

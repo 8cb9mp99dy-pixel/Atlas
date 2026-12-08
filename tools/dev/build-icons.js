@@ -18,6 +18,7 @@ const ICONS = [
   'graduation-cap', 'book-open', 'smile', 'frown', 'meh', 'laugh', 'annoyed', 'notebook-pen', 'mountain', 'route', 'zap',
   'coins', 'footprints', 'plug', 'bot', 'command', 'arrow-right', 'corner-down-left', 'map-pinned', 'trophy',
   'laptop', 'video', 'camera', 'chart-pie', 'briefcase', 'building-2', 'receipt', 'file-text', 'printer', 'award', 'store', 'banknote', 'chevron-up', 'chevron-down', 'circle-play', 'film', 'pipette', 'palette',
+  'arrow-left', 'smile-plus', 'droplet', 'bed', 'quote', 'calendar-days', 'repeat', 'flag', 'star', 'list', 'calendar-range', 'heart', 'notebook', 'calendar-check', 'layout-grid',
 ];
 
 const dir = process.argv[2];

@@ -40,7 +40,7 @@ act('learn-kind', (el) => {
 act('learn-delete', (el) => removeWithUndo('learning', el.dataset.id, 'Removed from learning'));
 
 export const LEARNING_PIN = {
-  id: 'learning', title: 'Learning', icon: 'graduation-cap',
+  id: 'learning', title: 'Learning', icon: 'graduation-cap', href: '#/learning',
   body(ctx) {
     const list = alive(ctx.doc.learning).slice().sort((a, b) => ((a.progress || 0) >= 100) - ((b.progress || 0) >= 100) || String(b.lastAt || b.createdAt || '').localeCompare(String(a.lastAt || a.createdAt || '')));
     const open = list.filter((l) => (l.progress || 0) < 100);
@@ -51,7 +51,7 @@ export const LEARNING_PIN = {
         const p = l.progress || 0;
         return html`<li class="${p >= 100 ? 'is-done' : ''}">
           <button type="button" class="learn-kind" data-act="learn-kind" data-id="${l.id}" title="${l.kind || 'skill'} (tap to change)" aria-label="Kind: ${l.kind || 'skill'}">${icon(KIND_ICON[l.kind] || 'sparkles')}</button>
-          <span class="learn-txt">${l.link ? html`<a href="${l.link}" target="_blank" rel="noopener noreferrer"><b>${l.title}</b> ${icon('external-link')}</a>` : html`<input class="ghost learn-title" data-edit="learning:${l.id}:title" value="${l.title}" aria-label="Title">`}
+          <span class="learn-txt">${l.link ? html`<a href="${l.link}" target="_blank" rel="noopener noreferrer"><b>${l.emoji ? `${l.emoji} ` : ''}${l.title}</b> ${icon('external-link')}</a>` : html`<input class="ghost learn-title" data-edit="learning:${l.id}:title" value="${l.title}" aria-label="Title">`}
             <span class="progress"><i style="width:${p}%"></i></span>
             <span class="muted tiny">${p >= 100 ? 'Learned' : `${p}%`}${l.lastAt ? ` · last ${fmtDay(l.lastAt.slice(0, 10))}` : ''}</span></span>
           <span class="learn-btns">${p < 100 ? html`<button type="button" class="chip" data-act="learn-step" data-id="${l.id}" data-value="10" aria-label="Add 10 percent">+10%</button>` : ''}
@@ -72,6 +72,12 @@ act('journal-mood', (el) => {
   const e = ensureEntry(el.dataset.day);
   store.update('journal', e.id, { mood: e.mood === +el.dataset.value ? null : +el.dataset.value });
 });
+act('journal-text', (el) => {
+  const v = String(el.value || '');
+  const e = entryOf(store.getDoc(), el.dataset.day);
+  if (!e && !v.trim()) return;
+  store.update('journal', (e || ensureEntry(el.dataset.day)).id, { text: v });
+});
 act('form-journal-line', (f, v, input) => {
   const e = ensureEntry(f.dataset.day);
   store.update('journal', e.id, { text: v });
@@ -80,7 +86,7 @@ act('form-journal-line', (f, v, input) => {
 });
 
 export const JOURNAL_PIN = {
-  id: 'journal', title: 'Journal', icon: 'notebook-pen',
+  id: 'journal', title: 'Journal', icon: 'notebook-pen', href: '#/journal',
   tools: (ctx) => html`<button type="button" class="icon-btn small" data-act="journal-media" data-day="${ctx.td}" aria-label="Add photos or videos to today" title="Photos or videos">${icon('camera')}</button><a class="icon-btn small" href="#/journal" aria-label="Open the journal">${icon('chevron-right')}</a>`,
   body(ctx) {
     const today = entryOf(ctx.doc, ctx.td);
@@ -91,10 +97,10 @@ export const JOURNAL_PIN = {
     const total = Math.round((end - start) / 86400000);
     return html`<p class="small">How was today?</p>
       <div class="moods" role="radiogroup" aria-label="Today's mood">${MOODS.map(([n, ic, label]) => html`<button type="button" role="radio" aria-checked="${today?.mood === n}" class="mood m${n} ${today?.mood === n ? 'on' : ''}" data-act="journal-mood" data-day="${ctx.td}" data-value="${n}" title="${label}" aria-label="${label}">${icon(ic)}</button>`)}</div>
-      <form data-form="journal-line" data-day="${ctx.td}" class="quick-add"><input name="q" value="${today?.text || ''}" placeholder="One line about today…" aria-label="One line about today" autocomplete="off"></form>
-      ${todayMedia(ctx, today)}
+      <textarea class="jr-text" data-act="journal-text" data-day="${ctx.td}" rows="3" placeholder="Write about today… (saved when you leave the box)" aria-label="About today">${today?.text || ''}</textarea>
+      <div class="jr-media-row">${todayMedia(ctx, today)}<button type="button" class="btn small" data-act="journal-media" data-day="${ctx.td}">${icon('camera')} Add photos</button></div>
       <div class="mood-strip" aria-label="Last week and this week, Monday first">${days.map((d) => { const e = entryOf(ctx.doc, d); return html`<span class="ms m${e?.mood || 0}" title="${fmtDay(d)}${e?.mood ? ` · ${MOODS[e.mood - 1][2]}` : ''}${e?.text ? ` · ${e.text}` : ''}"></span>`; })}</div>
-      <p class="muted tiny year-line"><span class="progress"><i style="width:${(dayNo / total * 100).toFixed(1)}%"></i></span>Day ${dayNo} of ${total} · ${Math.round(dayNo / total * 100)}% of ${y}</p>`;
+      <p class="muted tiny year-line compact" title="Day ${dayNo} of ${total}"><span class="progress"><i style="width:${(dayNo / total * 100).toFixed(1)}%"></i></span>${dayNo}/${total}</p>`;
   },
 };
 

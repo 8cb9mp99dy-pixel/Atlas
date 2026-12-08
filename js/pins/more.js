@@ -81,7 +81,7 @@ act('habit-day', (el) => {
 act('habit-delete', (el) => removeWithUndo('habits', el.dataset.id, 'Habit removed'));
 
 export const HABITS_PIN = {
-  id: 'habits', title: 'Habits', icon: 'flame',
+  id: 'habits', title: 'Habits', icon: 'flame', href: '#/habits',
   body(ctx) {
     const days = weekDays(ctx.td);
     const list = alive(ctx.doc.habits);
@@ -89,7 +89,7 @@ export const HABITS_PIN = {
       ${list.length ? html`<div class="habit-days muted tiny" aria-hidden="true">${days.map((d) => html`<span class="${d === ctx.td ? 'is-today' : ''}">${DOW1[(new Date(`${d}T12:00:00`).getDay() + 6) % 7]}</span>`)}<span></span></div>` : html`<p class="muted small" style="margin-top:8px">Tick a day each time you do it. Your streak shows on the right.</p>`}
       <ul class="habits">${list.map((h) => {
         const streak = habitStreak(h.done, ctx.td);
-        return html`<li><span class="habit-name">${h.title}</span>
+        return html`<li style="${h.color ? `--rc:${h.color}` : ''}"><span class="habit-name">${h.emoji ? `${h.emoji} ` : ''}${h.title}</span>
           ${days.map((d) => html`<button type="button" class="hday ${h.done?.[d] ? 'on' : ''} ${d === ctx.td ? 'today' : ''}" ${d > ctx.td ? raw('disabled') : ''} data-act="habit-day" data-id="${h.id}" data-value="${d}" aria-pressed="${!!h.done?.[d]}" aria-label="${h.title}, ${fmtDay(d)}">${h.done?.[d] ? icon('check') : ''}</button>`)}
           <span class="streak ${streak ? '' : 'muted'}" title="${streak} days in a row">${icon('flame')}<b class="num">${streak}</b></span>
           <button type="button" class="link-btn hdel" data-act="habit-delete" data-id="${h.id}" aria-label="Remove ${h.title}">${icon('x')}</button></li>`;
@@ -109,6 +109,8 @@ function fRead() {
   }
   return s;
 }
+/** Every timer that ended on this device: [{ at, min, mode, label }]. */
+export const focusLog = () => fRead().log || [];
 const fWrite = (s) => { try { localStorage.setItem(FKEY, JSON.stringify(s)); } catch { /* full */ } };
 const fLeft = (t) => (t.endsAt ? Math.max(0, t.endsAt - Date.now()) : t.pausedLeft || 0);
 export const mmss = (ms) => { const t = Math.ceil(ms / 1000); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const sec = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${String(m).padStart(2, '0')}:${sec}`; };
@@ -139,25 +141,73 @@ act('focus-add', (el) => fEdit(el.dataset.id, (t) => {
 }));
 act('focus-label', (el) => fEdit(el.dataset.id, (t) => ({ ...t, label: String(el.value || '').trim().slice(0, 40) || t.label })));
 
-/* A soft kitchen-timer chime with the Web Audio API: three quiet bell notes, nothing to download. */
-let audio = null;
+/* A kitchen-timer chime: three bell notes, played twice, nothing to download. It plays through
+   an <audio> element (a WAV made here, unlocked by your first tap) so it still rings when the
+   phone's silent switch would mute Web Audio, with Web Audio as the fallback. */
+let audio = null; let bell = null; let bellUrl = '';
+const NOTES = [[880, 0], [1175, 0.32], [1568, 0.64], [880, 1.4], [1175, 1.72], [1568, 2.04]];
+/** Pure: the chime as 16-bit mono PCM samples. */
+export function chimeSamples(rate = 22050, vol = 0.5) {
+  const n = Math.round(rate * 3.3); const out = new Float32Array(n);
+  for (const [f, at] of NOTES) {
+    const s0 = Math.round(at * rate);
+    for (let i = 0; i < rate * 1.2 && s0 + i < n; i++) {
+      const t = i / rate;
+      const env = t < 0.015 ? t / 0.015 : Math.exp(-(t - 0.015) * 5.5);
+      out[s0 + i] += vol * env * (Math.sin(2 * Math.PI * f * t) + 0.25 * Math.sin(4 * Math.PI * f * t));
+    }
+  }
+  return out;
+}
+function wavUrl() {
+  if (bellUrl) return bellUrl;
+  const rate = 22050; const x = chimeSamples(rate); const b = new DataView(new ArrayBuffer(44 + x.length * 2));
+  const w = (o, str) => [...str].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, x.length * 2, true);
+  x.forEach((v, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+  bellUrl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  return bellUrl;
+}
 function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not there */ }
+  try {
+    if (!bell && typeof Audio !== 'undefined') { bell = new Audio(wavUrl()); bell.preload = 'auto'; }
+    if (bell && !bell._unlocked) {
+      bell.muted = true;
+      const p = bell.play();
+      const done = () => { bell.pause(); bell.currentTime = 0; bell.muted = false; bell._unlocked = true; };
+      if (p && p.then) p.then(done, () => { bell.muted = false; }); else done();
+    }
+  } catch { /* no audio element */ }
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { audio = null; }
 }
-if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (fRead().timers.length) unlockAudio(); }, { capture: true });
-export function chime() {
-  if (!audio) unlockAudio();
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (fRead().timers.length || !bell) unlockAudio(); }, { capture: true });
+function webAudioChime() {
   if (!audio) return;
-  const t0 = audio.currentTime + 0.05;
-  [[880, 0], [1175, 0.32], [1568, 0.64], [880, 1.4], [1175, 1.72], [1568, 2.04]].forEach(([f, at]) => {
-    const o = audio.createOscillator(); const g = audio.createGain();
-    o.type = 'sine'; o.frequency.value = f;
-    g.gain.setValueAtTime(0, t0 + at);
-    g.gain.linearRampToValueAtTime(0.09, t0 + at + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
-    o.connect(g).connect(audio.destination);
-    o.start(t0 + at); o.stop(t0 + at + 1.2);
-  });
+  const go = () => {
+    const t0 = audio.currentTime + 0.05;
+    NOTES.forEach(([f, at]) => {
+      const o = audio.createOscillator(); const g = audio.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + at);
+      g.gain.linearRampToValueAtTime(0.35, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + at); o.stop(t0 + at + 1.2);
+    });
+  };
+  if (audio.state === 'suspended') audio.resume().then(go, () => {}); else go();
+}
+export function chime() {
+  unlockAudio();
+  if (bell) {
+    bell.muted = false; bell.volume = 1; bell.currentTime = 0;
+    const p = bell.play();
+    if (p && p.catch) p.catch(() => webAudioChime());
+    return;
+  }
+  webAudioChime();
 }
 setInterval(() => {
   const s = fRead();
@@ -202,7 +252,7 @@ function timerHtml(t) {
 }
 
 export const FOCUS_PIN = {
-  id: 'focus', title: 'Focus', icon: 'timer',
+  id: 'focus', title: 'Focus', icon: 'timer', href: '#/focus',
   tools: () => html`<button type="button" class="icon-btn small" data-act="focus-test-sound" aria-label="Play the end sound" title="Play the end sound">${icon('bell')}</button>`,
   body(ctx) {
     const s = fRead();
@@ -235,14 +285,14 @@ act('form-countdown-add', (f, v, input) => {
 act('countdown-delete', (el) => removeWithUndo('countdowns', el.dataset.id, 'Countdown removed'));
 
 export const COUNTDOWNS_PIN = {
-  id: 'countdowns', title: 'Countdowns', icon: 'hourglass',
+  id: 'countdowns', title: 'Countdowns', icon: 'hourglass', href: '#/countdowns',
   body(ctx) {
     const own = alive(ctx.doc.countdowns).map((c) => ({ ...c, mine: true }));
     const exams = alive(ctx.doc.blocked).filter((b) => (b.end || b.start) >= ctx.td).map((b) => ({ id: b.id, title: b.label, date: b.start, href: `#/calendar/${b.start}` }));
     const rows = [...own, ...exams].map((r) => ({ ...r, days: daysUntil(r.date, ctx.td) })).filter((r) => r.days >= 0 || r.mine).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
     return html`<form data-form="countdown-add" class="cd-add"><input name="q" class="input" placeholder="What?" aria-label="Countdown name" autocomplete="off"><input name="date" type="date" class="input" aria-label="Date"><button class="icon-btn small" aria-label="Add countdown">${icon('plus')}</button></form>
       <ul class="cd-list">${rows.map((r) => html`<li><a class="cd-row" href="${r.href || `#/calendar/${r.date}`}">
-        <b class="num cd-n">${r.days < 0 ? '✓' : r.days}</b><span class="grow"><b>${r.title}</b><span class="muted tiny">${r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : r.days < 0 ? 'passed' : 'days'} · ${+r.date.slice(8)} ${MONTH_SHORT[+r.date.slice(5, 7) - 1]} ${r.date.slice(0, 4)}</span></span></a>
+        <b class="num cd-n" style="${r.color ? `color:${r.color}` : ''}">${r.days < 0 ? '✓' : r.days}</b><span class="grow"><b>${r.emoji ? `${r.emoji} ` : ''}${r.title}</b><span class="muted tiny">${r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : r.days < 0 ? 'passed' : 'days'} · ${+r.date.slice(8)} ${MONTH_SHORT[+r.date.slice(5, 7) - 1]} ${r.date.slice(0, 4)}</span></span></a>
         ${r.mine ? html`<button type="button" class="link-btn" data-act="countdown-delete" data-id="${r.id}" aria-label="Remove ${r.title}">${icon('x')}</button>` : ''}</li>`)}</ul>
       ${!rows.length ? html`<p class="muted small">Holidays, a trip, a deadline: add a date above.</p>` : ''}`;
   },

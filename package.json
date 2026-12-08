@@ -10,6 +10,7 @@
     "@electric-sql/pglite": "0.5.14",
     "fullcalendar": "^7.1.5",
     "leaflet": "^1.9.4",
-    "temporal-polyfill": "^1.0.9"
+    "temporal-polyfill": "^1.0.9",
+    "world-atlas": "2.0.2"
   }
 }

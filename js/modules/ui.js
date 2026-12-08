@@ -98,8 +98,9 @@ export function panelShell({ title, sub = '', body, actionsHtml = '', wide = fal
   return html`<div class="panel-backdrop" data-act="close-panel"></div>
   <section class="panel ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="panel-title">
     <header class="panel-head">
+      <button type="button" class="exit-btn" data-act="close-panel" aria-label="Exit to the board (Esc)" title="Back to the board (Esc)">${icon('arrow-left')} Exit</button>
       <div class="panel-title"><h2 id="panel-title">${title}</h2>${sub ? html`<p class="muted small">${sub}</p>` : ''}</div>
-      <div class="panel-actions">${actionsHtml}<button type="button" class="icon-btn" data-act="close-panel" aria-label="Close (Esc)">${icon('x')}</button></div>
+      <div class="panel-actions">${actionsHtml}</div>
     </header>
     <div class="panel-body">${body}</div>
   </section>`;

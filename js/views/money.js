@@ -76,44 +76,8 @@ export function moneyPanel(ctx) {
   const prev = idx > 0 ? months[idx - 1] : null;
   const sum = monthSummary(m, ctx.doc.income);
   const g = expectedGroups(ctx.doc.income, ctx.td);
-  const received = store.list('income').filter((i) => i.status === 'received').sort((a, b) => String(b.receivedOn || b.date).localeCompare(String(a.receivedOn || a.date))).slice(0, 8);
   const cats = (key === t?.month?.ym ? t?.month?.byCategory : m?.byCategory) || [];
   const catMax = Math.max(1, ...cats.map((c) => c.amount));
-  const methodName = (k) => (PAY_METHODS.find(([v]) => v === k) || [])[1] || '';
-  const row = (i) => {
-    const sec = incomeSection(i);
-    const late = i.date && i.date < ctx.td && i.status === 'expected';
-    const p = payerOf(ctx.doc, i.source);
-    return html`<li class="income-card ${late ? 'late' : ''} ${i.status === 'received' ? 'is-received' : ''}">
-    <button type="button" class="payer-btn" data-act="payer-logo" data-id="${i.id}" title="Logo for ${i.source || 'this payer'}" aria-label="Change the logo of ${i.source || 'this payer'}">${payerLogo(ctx.doc, i.source)}</button>
-    <div class="ic-main">
-      <div class="ic-line1">${field('income', i, 'source', { placeholder: 'Who pays (client, employer)', cls: 'ic-source', label: 'Who pays' })}
-        <span class="ic-eur">€${field('income', i, 'amount', { type: 'money', placeholder: '0,00', cls: 'num right ic-amount', label: 'Amount in euros' })}</span></div>
-      <div class="ic-line2">${field('income', i, 'description', { placeholder: 'What for', cls: 'grow', label: 'Description' })}</div>
-      <div class="ic-line3">
-        ${field('income', i, 'date', { type: 'date', label: 'Expected on' })}
-        ${select('income', { ...i, section: sec }, 'section', INCOME_SECTIONS.map(([k, n]) => [k, n]), { label: 'Section' })}
-        ${select('income', i, 'method', PAY_METHODS, { label: 'How it is paid' })}
-        ${sec === 'freelance' || sec === 'business' ? field('income', i, 'invoiceNumber', { placeholder: 'Invoice no.', cls: 'ic-inv', label: 'Invoice number' }) : ''}
-        ${late ? html`<span class="badge err">late</span>` : ''}
-      </div>
-      ${ui.logoFor === i.id ? html`<div class="payer-edit">
-        <form data-form="payer-site" data-name="${i.source || ''}" class="row"><input name="q" class="input" value="${p?.site || ''}" placeholder="Their website, e.g. acme.com" aria-label="Website for the logo" autocomplete="off"><button class="btn small">Use its logo</button></form>
-        <div class="row"><button type="button" class="btn small" data-act="payer-upload" data-name="${i.source || ''}">${icon('upload')} Upload a logo</button>
-        ${p && (p.site || p.logoId) ? html`<button type="button" class="btn small" data-act="payer-logo-clear" data-name="${i.source || ''}">No logo</button>` : ''}</div>
-        <p class="muted tiny">Every line from ${i.source || 'this payer'} gets it. With a website, only its address is sent to Google's icon service.</p></div>` : ''}
-    </div>
-    <div class="ic-acts">${i.status === 'expected'
-      ? html`<button type="button" class="btn small" data-act="income-received" data-id="${i.id}">${icon('check')} Received</button>`
-      : html`<button type="button" class="btn small" data-act="income-reopen" data-id="${i.id}">Expected again</button>`}
-      <button type="button" class="icon-btn small" data-act="income-dup" data-id="${i.id}" aria-label="Duplicate">${icon('copy')}</button>
-      <button type="button" class="icon-btn small" data-act="income-delete" data-id="${i.id}" aria-label="Delete">${icon('trash-2')}</button></div>
-  </li>`;
-  };
-  const secs = sectionTotals(ctx.doc.income);
-  const inSec = (rows) => (ui.section === 'all' ? rows : rows.filter((i) => incomeSection(i) === ui.section));
-  const gl = { late: inSec(g.late), thisMonth: inSec(g.thisMonth), later: inSec(g.later) };
-  const recv = inSec(received);
   const body = html`
     ${t ? html`<div class="month-nav">
       <button type="button" class="icon-btn" data-act="money-month" data-value="${months[idx - 1]?.ym || ''}" ${idx <= 0 ? raw('disabled') : ''} aria-label="Previous month">${icon('chevron-left')}</button>
@@ -136,21 +100,105 @@ export function moneyPanel(ctx) {
     <p class="src-line"><span>Spending and earned come from Trackr (updated ${ago(s.fetchedAt)}). Change them in Trackr.</span>
       <a class="btn small" href="${APPS.trackr}" target="_blank" rel="noopener">Open in Trackr</a></p>`
     : html`<div class="pin-empty"><p>Trackr isn't connected yet, so earned and spent are empty.</p><a class="btn small" href="#/settings/connections">${icon('link')} Connections</a></div>`}
+    <a class="block income-teaser" href="#/income">
+      <span class="lbl">${icon('clock')} Expected income</span><b class="num big-num">${fmtMoney(g.total, { whole: true })}</b>
+      <span class="small muted">${g.late.length ? `${g.late.length} late · ` : ''}${g.thisMonth.length} this month · ${g.later.length} later</span>
+      <span class="btn small">Open ${icon('chevron-right')}</span>
+    </a>`;
+  return panelShell({ title: 'Money', sub: 'Spending from Trackr · expected income in Atlas', body, wide: true });
+}
+function incomeRow(ctx, i) {
+  const sec = incomeSection(i);
+  const late = i.date && i.date < ctx.td && i.status === 'expected';
+  const p = payerOf(ctx.doc, i.source);
+  return html`<li class="income-card ${late ? 'late' : ''} ${i.status === 'received' ? 'is-received' : ''}">
+  <button type="button" class="payer-btn" data-act="payer-logo" data-id="${i.id}" title="Logo for ${i.source || 'this payer'}" aria-label="Change the logo of ${i.source || 'this payer'}">${payerLogo(ctx.doc, i.source)}</button>
+  <div class="ic-main">
+    <div class="ic-line1">${field('income', i, 'source', { placeholder: 'Who pays (client, employer)', cls: 'ic-source', label: 'Who pays' })}
+      <span class="ic-eur">€${field('income', i, 'amount', { type: 'money', placeholder: '0,00', cls: 'num right ic-amount', label: 'Amount in euros' })}</span></div>
+    <div class="ic-line2">${field('income', i, 'description', { placeholder: 'What for', cls: 'grow', label: 'Description' })}</div>
+    <div class="ic-line3">
+      ${field('income', i, 'date', { type: 'date', label: 'Expected on' })}
+      ${select('income', { ...i, section: sec }, 'section', INCOME_SECTIONS.map(([k, n]) => [k, n]), { label: 'Section' })}
+      ${select('income', i, 'method', PAY_METHODS, { label: 'How it is paid' })}
+      ${sec === 'freelance' || sec === 'business' ? field('income', i, 'invoiceNumber', { placeholder: 'Invoice no.', cls: 'ic-inv', label: 'Invoice number' }) : ''}
+      ${late ? html`<span class="badge err">late</span>` : ''}
+    </div>
+    ${ui.logoFor === i.id ? html`<div class="payer-edit">
+      <form data-form="payer-site" data-name="${i.source || ''}" class="row"><input name="q" class="input" value="${p?.site || ''}" placeholder="Their website, e.g. acme.com" aria-label="Website for the logo" autocomplete="off"><button class="btn small">Use its logo</button></form>
+      <div class="row"><button type="button" class="btn small" data-act="payer-upload" data-name="${i.source || ''}">${icon('upload')} Upload a logo</button>
+      ${p && (p.site || p.logoId) ? html`<button type="button" class="btn small" data-act="payer-logo-clear" data-name="${i.source || ''}">No logo</button>` : ''}</div>
+      <p class="muted tiny">Every line from ${i.source || 'this payer'} gets it. With a website, only its address is sent to Google's icon service.</p></div>` : ''}
+  </div>
+  <div class="ic-acts">${i.status === 'expected'
+    ? html`<button type="button" class="btn small" data-act="income-received" data-id="${i.id}">${icon('check')} Received</button>`
+    : html`<button type="button" class="btn small" data-act="income-reopen" data-id="${i.id}">Expected again</button>`}
+    <button type="button" class="icon-btn small" data-act="income-dup" data-id="${i.id}" aria-label="Duplicate">${icon('copy')}</button>
+    <button type="button" class="icon-btn small" data-act="income-delete" data-id="${i.id}" aria-label="Delete">${icon('trash-2')}</button></div>
+</li>`;
+}
+
+/* ---------- Expected income: its own page (1.6) ---------- */
+const ymOf = (d) => String(d || '').slice(0, 7);
+function addMonthsYm(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+/** Pure: received by month for the last 6 months and expected for this one and the next 5 (late counts now). */
+export function incomeTimeline(income, td) {
+  const now = ymOf(td);
+  const rows = (income || []).filter((i) => !i.deletedAt);
+  const out = [];
+  for (let k = -6; k <= 5; k++) {
+    const ym = addMonthsYm(now, k);
+    const got = rows.filter((i) => i.status === 'received' && ymOf(i.receivedOn || i.date) === ym).reduce((s, i) => s + (+i.amount || 0), 0);
+    const exp = rows.filter((i) => i.status === 'expected' && (k === 0 ? (!i.date || ymOf(i.date) <= ym) : ymOf(i.date) === ym)).reduce((s, i) => s + (+i.amount || 0), 0);
+    out.push({ ym, got, exp, now: k === 0, past: k < 0 });
+  }
+  return out;
+}
+export function incomePanel(ctx) {
+  const g = expectedGroups(ctx.doc.income, ctx.td);
+  const yr = ctx.td.slice(0, 4);
+  const received = store.list('income').filter((i) => i.status === 'received' && String(i.receivedOn || i.date || '').startsWith(yr)).sort((a, b) => String(b.receivedOn || b.date).localeCompare(String(a.receivedOn || a.date)));
+  const in30 = (() => { const lim = new Date(Date.parse(ctx.td) + 30 * 86400000).toISOString().slice(0, 10); return [...g.thisMonth, ...g.later].filter((i) => i.date && i.date <= lim); })();
+  const sum = (rows) => rows.reduce((s2, i) => s2 + (+i.amount || 0), 0);
+  const tl = incomeTimeline(ctx.doc.income, ctx.td);
+  const max = Math.max(1, ...tl.map((x) => Math.max(x.got, x.exp)));
+  const payers = {};
+  for (const i of [...g.late, ...g.thisMonth, ...g.later]) { const k = (i.source || 'Unknown').trim(); payers[k] = payers[k] || { name: k, total: 0, n: 0, next: i.date }; payers[k].total += +i.amount || 0; payers[k].n++; }
+  const topPayers = Object.values(payers).sort((a, b2) => b2.total - a.total).slice(0, 6);
+  const secs = sectionTotals(ctx.doc.income);
+  const inSec = (rows) => (ui.section === 'all' ? rows : rows.filter((i) => incomeSection(i) === ui.section));
+  const gl = { late: inSec(g.late), thisMonth: inSec(g.thisMonth), later: inSec(g.later) };
+  const recv = inSec(received);
+  const body = html`
+    <div class="gd-kpis">
+      <div class="kpi"><span class="lbl">Expected</span><b class="num big-num">${fmtMoney(g.total, { whole: true })}</b><span class="small muted">${g.late.length + g.thisMonth.length + g.later.length} payments</span></div>
+      <div class="kpi ${g.late.length ? 'is-late' : ''}"><span class="lbl">Late</span><b class="num big-num ${g.late.length ? 'loss' : ''}">${fmtMoney(sum(g.late), { whole: true })}</b><span class="small muted">${g.late.length ? `${g.late.length} to chase` : 'nothing late'}</span></div>
+      <div class="kpi"><span class="lbl">Next 30 days</span><b class="num big-num">${fmtMoney(sum(in30), { whole: true })}</b><span class="small muted">${in30.length} payments</span></div>
+      <div class="kpi"><span class="lbl">Received in ${yr}</span><b class="num big-num gain">${fmtMoney(sum(received), { whole: true })}</b><span class="small muted">${received.length} marked received</span></div>
+    </div>
+    <div class="two-col">
+      <section class="block"><h4>Month by month</h4>
+        <div class="inc-tl" role="img" aria-label="Received in the last 6 months and expected in the next 6">${tl.map((x) => html`<div class="inc-col ${x.now ? 'now' : ''}" title="${fmtMonth(x.ym)}: ${x.past ? `received ${fmtMoney(x.got)}` : `expected ${fmtMoney(x.exp)}${x.got ? `, received ${fmtMoney(x.got)}` : ''}`}">
+          <span class="inc-bars"><i class="got" style="height:${(x.got / max) * 100}%"></i><i class="exp" style="height:${(x.exp / max) * 100}%"></i></span><span class="tiny muted">${fmtMonth(x.ym).slice(0, 3)}</span></div>`)}</div>
+        <p class="legend"><i class="dot a"></i>received <i class="dot exp-dot"></i>expected</p></section>
+      <section class="block"><h4>Who owes you</h4>${topPayers.length ? html`<ul class="inc-payers">${topPayers.map((x) => html`<li>${payerLogo(ctx.doc, x.name, { size: 'small' })}<span class="grow"><b>${x.name}</b><span class="muted tiny"> · ${x.n} payment${x.n > 1 ? 's' : ''}${x.next ? ` · next ${fmtDate(x.next)}` : ''}</span>
+        <span class="progress"><i style="width:${g.total ? Math.round((x.total / g.total) * 100) : 0}%"></i></span></span><b class="num">${fmtMoney(x.total, { whole: true })}</b></li>`)}</ul>` : html`<p class="muted small">Nobody owes you anything right now.</p>`}</section>
+    </div>
     <section class="block income-block">
-      <div class="block-head"><h4>Expected income <span class="muted num">${fmtMoney(g.total)}</span></h4>
+      <div class="block-head"><h4>Every payment</h4>
         <button type="button" class="btn small btn-primary" data-act="income-add">${icon('plus')} Add expected income</button></div>
       ${secs.length ? html`<div class="income-secs">${secs.map((x) => html`<button type="button" class="income-sec ${ui.section === x.key ? 'on' : ''}" data-act="income-section" data-value="${ui.section === x.key ? 'all' : x.key}" aria-pressed="${ui.section === x.key}">
         <span class="is-ico">${icon(x.icon)}</span><span class="is-txt"><span class="muted tiny">${x.name} · ${x.count}</span><b class="num">${fmtMoney(x.total, { whole: true })}</b></span>
         <span class="is-bar"><i style="width:${g.total ? Math.round((x.total / g.total) * 100) : 0}%"></i></span></button>`)}</div>` : ''}
       <div class="chips income-tabs" role="tablist" aria-label="Section">${[['all', 'All'], ...INCOME_SECTIONS.map(([k, n]) => [k, n])].map(([k, n]) => html`<button type="button" role="tab" aria-selected="${ui.section === k}" class="chip ${ui.section === k ? 'on' : ''}" data-act="income-section" data-value="${k}">${n}</button>`)}</div>
-      ${gl.late.length ? html`<h5 class="late">Late</h5><ul class="income-list">${gl.late.map(row)}</ul>` : ''}
-      ${gl.thisMonth.length ? html`<h5>This month</h5><ul class="income-list">${gl.thisMonth.map(row)}</ul>` : ''}
-      ${gl.later.length ? html`<h5>Later</h5><ul class="income-list">${gl.later.map(row)}</ul>` : ''}
+      ${gl.late.length ? html`<h5 class="late">Late</h5><ul class="income-list">${gl.late.map((i) => incomeRow(ctx, i))}</ul>` : ''}
+      ${gl.thisMonth.length ? html`<h5>This month</h5><ul class="income-list">${gl.thisMonth.map((i) => incomeRow(ctx, i))}</ul>` : ''}
+      ${gl.later.length ? html`<h5>Later</h5><ul class="income-list">${gl.later.map((i) => incomeRow(ctx, i))}</ul>` : ''}
       ${!gl.late.length && !gl.thisMonth.length && !gl.later.length ? html`<div class="pin-empty"><p class="muted small">Nothing expected${ui.section !== 'all' ? ' in this section' : ''}.</p>
         <div class="row">${INCOME_SECTIONS.slice(0, 3).map(([k, n, ic]) => html`<button type="button" class="btn small" data-act="income-add" data-value="${k}">${icon(ic)} ${n}</button>`)}</div></div>` : ''}
       <p class="muted tiny">Kept in Atlas until the money is in: then mark it received (Trackr counts it from your bank). Tap a logo to give a payer its logo.</p>
-      ${recv.length ? html`<details class="received"><summary>Received lately (${recv.length})</summary><ul class="income-list">${recv.map(row)}</ul></details>` : ''}
+      ${recv.length ? html`<details class="received" open><summary>Received in ${ctx.td.slice(0, 4)} (${recv.length} · ${fmtMoney(recv.reduce((s2, i) => s2 + (+i.amount || 0), 0), { whole: true })})</summary><ul class="income-list">${recv.map((i) => incomeRow(ctx, i))}</ul></details>` : ''}
     </section>`;
-  return panelShell({ title: 'Money', sub: 'Spending from Trackr · expected income in Atlas', body, wide: true });
+  return panelShell({ title: 'Expected income', sub: 'Invoices and pay still to come · kept in Atlas until the money is in', body, wide: true });
 }
 export { fmtDate };

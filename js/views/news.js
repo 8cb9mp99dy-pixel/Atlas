@@ -46,19 +46,42 @@ export function newsPanel() {
   return panelShell({ title: 'News', sub: 'Europe, France, Benelux, UK, US, China and the world · no sport', body, actionsHtml });
 }
 
-/** The board's card: the biggest story with its text, then the next ones. */
+/** The board's card: tap its button to change the kind of news (and fetch it fresh). Stories with
+ * a picture come first; every row shows a little of its text; a story without a picture gets a
+ * coloured tile with its topic's icon, so there's always an image. */
+const CARD_KEY = 'atlas-news-card';
+const cardTopics = () => [{ id: 'main', name: 'Top stories', icon: 'flame' }, ...TOPICS.filter((t) => chosen().includes(t.id) && t.id !== 'top')];
+export const cardTopic = () => { const all = cardTopics(); const id = (typeof localStorage !== 'undefined' && localStorage.getItem(CARD_KEY)) || 'main'; return all.find((t) => t.id === id) || all[0]; };
+act('news-card-next', () => {
+  const all = cardTopics(); const i = all.findIndex((t) => t.id === cardTopic().id);
+  try { localStorage.setItem(CARD_KEY, all[(i + 1) % all.length].id); } catch { /* private mode */ }
+  refreshNews(true, chosen());
+});
+const HUES = ['#5B6CE0', '#0C8599', '#D9480F', '#7048E8', '#2F9E44', '#C2255C', '#1971C2', '#E67700'];
+function noImg(it, cls) {
+  const i = Math.max(0, TOPICS.findIndex((x) => x.id === it.topic));
+  const t = TOPICS[i];
+  return html`<span class="${cls} none" style="--nh:${HUES[i % HUES.length]}">${icon(t ? t.icon : 'newspaper')}</span>`;
+}
 export function newsCard() {
   const n = news();
-  const top = newsTop(n.items || []);
-  if (!top.length) return html`<p class="muted small">${n.error || 'Loading the news…'}</p>`;
+  const tp = cardTopic();
+  const pool = tp.id === 'main' ? newsTop(n.items || [], { max: 14 }) : newsTop((n.items || []).filter((it) => it.topic === tp.id), { max: 14, hours: 72, topics: [tp.id] });
+  // Pictures first, keeping the editors' order within each group.
+  const top = [...pool.filter((it) => it.image), ...pool.filter((it) => !it.image)].slice(0, 7);
+  const head = html`<button type="button" class="news-switch" data-act="news-card-next" title="Show another kind of news">${icon(tp.icon)} ${tp.name} ${icon('refresh-cw')}</button>`;
+  if (!top.length) return html`<div class="news-wrap">${head}<p class="muted small">${n.error || (newsLoading() ? 'Loading the news…' : 'No headlines for this one yet.')}</p></div>`;
   const [lead, ...rest] = top;
-  return html`<div class="news-wrap"><div class="news-card">
+  return html`<div class="news-wrap">${head}<div class="news-card">
     <a class="news-lead" href="${lead.link}" target="_blank" rel="noopener noreferrer">
-      ${lead.image ? html`<img class="news-lead-img" src="${lead.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : html`<span class="news-lead-img none">${icon('newspaper')}</span>`}
-      <span class="news-lead-txt"><span class="lbl">${icon('flame')} Top story · ${lead.source}</span>
+      ${lead.image ? html`<img class="news-lead-img" src="${lead.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : noImg(lead, 'news-lead-img')}
+      <span class="news-lead-txt"><span class="lbl">${lead.source}</span>
         <b>${lead.title}</b>${lead.text ? html`<span class="news-sum">${lead.text}</span>` : ''}
         <span class="muted tiny">${lead.date ? ago(lead.date) : ''}</span></span>
     </a>
-    <ul class="news-list news-rest">${rest.slice(0, 6).map((it) => newsRow(it))}</ul>
+    <ul class="news-list news-rest">${rest.map((it) => html`<li><a class="news-row" href="${it.link}" target="_blank" rel="noopener noreferrer">
+      ${it.image ? html`<img class="news-img" src="${it.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : noImg(it, 'news-img')}
+      <span class="news-txt"><b>${it.title}</b>${it.text ? html`<span class="news-sum">${it.text}</span>` : ''}<span class="muted tiny">${it.source}${it.date ? ` · ${ago(it.date)}` : ''}</span></span>
+    </a></li>`)}</ul>
   </div></div>`;
 }

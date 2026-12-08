@@ -11,8 +11,13 @@ import { APPS } from '../modules/config.js';
 import { newsCard } from '../views/news.js';
 import { MORE_PINS } from './more.js';
 import { LIFE_PINS } from './life.js';
+import { EXTRA_PINS } from './extra.js';
+import { emojiBtn } from '../modules/style.js';
+import { colourPick } from '../modules/ui.js';
 import { wikiImage, nameHue } from '../modules/wikiimg.js';
 import { weather, weatherKind } from '../modules/weather.js';
+import { worldStats, COUNTRY_STATUSES } from '../modules/world.js';
+import { countryRows, countryColours } from '../views/world.js';
 
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
@@ -66,7 +71,7 @@ act('nw-period', (el) => { nwUi.period = el.dataset.value; try { localStorage.se
 
 export const PINS = [
   {
-    id: 'today', title: 'Today', icon: 'sun',
+    id: 'today', title: 'Today', icon: 'sun', href: (ctx) => `#/calendar/${ctx.td}`,
     body(ctx) {
       const b = reminderBuckets(ctx.doc, ctx.td);
       const items = datedItems(ctx.doc, ctx.ext).filter((i) => i.kind !== 'reminder' && i.kind !== 'blocked' && (i.end || i.start) >= ctx.td)
@@ -88,7 +93,7 @@ export const PINS = [
     },
   },
   {
-    id: 'money', title: 'This month', icon: 'wallet',
+    id: 'money', title: 'This month', icon: 'wallet', href: '#/money',
     tools: () => html`<a class="icon-btn small" href="#/money" aria-label="Open Money">${icon('chevron-right')}</a>`,
     body(ctx) {
       const s = ctx.src('trackr');
@@ -111,7 +116,7 @@ export const PINS = [
     },
   },
   {
-    id: 'networth', title: 'Net worth', icon: 'trending-up',
+    id: 'networth', title: 'Net worth', icon: 'trending-up', href: '#/money',
     body(ctx) {
       const s = ctx.src('trackr');
       const missing = notConfigured(ctx, 'trackr', 'Trackr', 'net worth');
@@ -139,7 +144,7 @@ export const PINS = [
     },
   },
   {
-    id: 'reminders', title: 'Reminders', icon: 'bell',
+    id: 'reminders', title: 'Reminders', icon: 'bell', href: '#/reminders',
     tools: (ctx) => html`<a class="icon-btn small" href="#/reminders" aria-label="All reminders">${icon('chevron-right')}</a>`,
     body(ctx) {
       const list = nextReminders(ctx.doc, ctx.td, 6);
@@ -151,7 +156,7 @@ export const PINS = [
         </form>
         <ul class="check-list">${list.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}">
           <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" aria-label="Done: ${r.title}"><span class="box"></span></label>
-          <a href="#/reminders/${r.id}" class="hand-sm">${r.title}</a>
+          <a href="#/reminders/${r.id}" class="hand-sm" style="${r.color ? `color:${r.color}` : ''}">${r.emoji ? `${r.emoji} ` : ''}${r.title}</a>
           ${r.due ? html`<span class="due">${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}</span>` : ''}
           ${r.priority === 'high' ? html`<span class="prio" title="High priority">!</span>` : ''}
         </li>`)}</ul>
@@ -159,7 +164,7 @@ export const PINS = [
     },
   },
   {
-    id: 'week', title: 'This week', icon: 'calendar',
+    id: 'week', title: 'This week', icon: 'calendar', href: '#/calendar',
     tools: () => html`<a class="icon-btn small" href="#/calendar" aria-label="Open the calendar">${icon('chevron-right')}</a>`,
     body(ctx) {
       const mon = startOfWeek(parseYmd(ctx.td));
@@ -182,7 +187,7 @@ export const PINS = [
     },
   },
   {
-    id: 'tofinish', title: 'To finish', icon: 'list-checks',
+    id: 'tofinish', title: 'To finish', icon: 'list-checks', href: '#/projects',
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-project" aria-label="New project">${icon('plus')}</button>
       <a class="icon-btn small" href="#/projects" aria-label="All projects">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -191,14 +196,14 @@ export const PINS = [
       return html`<ul class="proj-list">${rows.map(({ p, prog, stale }) => html`<li>
         <a href="#/project/${p.id}" class="proj-row">
           ${ring(prog.p, 34, `${prog.done} of ${prog.total} done`)}
-          <span class="proj-txt"><b>${p.title}</b>
+          <span class="proj-txt"><b>${p.emoji ? `${p.emoji} ` : ''}${p.title}</b>
             <span class="muted small">${p.deadline ? `due ${fmtRelDay(p.deadline)}` : `${prog.done}/${prog.total} cards`}${stale ? '' : ''}</span></span>
           ${stale ? html`<span class="badge warn">stale</span>` : ''}
         </a></li>`)}</ul>`;
     },
   },
   {
-    id: 'goals', title: 'Goals', icon: 'target',
+    id: 'goals', title: 'Goals', icon: 'target', href: '#/goals',
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-goal" aria-label="New goal">${icon('plus')}</button>
       <a class="icon-btn small" href="#/goals" aria-label="All goals">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -211,7 +216,7 @@ export const PINS = [
     },
   },
   {
-    id: 'trips', title: 'Next trips', icon: 'plane',
+    id: 'trips', title: 'Next trips', icon: 'plane', href: '#/places',
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-place" aria-label="Add a place">${icon('plus')}</button>
       <a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
     body(ctx) {
@@ -221,23 +226,21 @@ export const PINS = [
     },
   },
   {
-    id: 'map', title: 'Places', icon: 'map',
+    id: 'map', title: 'Places', icon: 'globe', href: '#/places',
     tools: (ctx) => html`<button type="button" class="icon-btn small" data-act="new-place" aria-label="Add a place">${icon('plus')}</button>
       <a class="icon-btn small" href="#/places" aria-label="All places">${icon('chevron-right')}</a>`,
     body(ctx) {
-      const pl = alive(ctx.doc.places);
-      const count = (s) => pl.filter((p) => (p.status || 'wishlist') === s).length;
-      return html`<div class="mini-map" data-keep="mini-map" data-mini-map aria-label="Map of your places"></div>
-        <p class="map-legend small">
-          <span><i class="dot st-wishlist"></i>${count('wishlist')} wishlist</span>
-          <span><i class="dot st-planned"></i>${count('planned')} planned</span>
-          <span><i class="dot st-booked"></i>${count('booked')} booked</span>
-          <span><i class="dot st-visited"></i>${count('visited')} visited</span>
-        </p>`;
+      const rows = countryRows(ctx.doc);
+      const st = worldStats(rows, { livedCounts: ctx.settings.livedCounts !== false });
+      const col = countryColours(ctx.settings);
+      return html`<a class="world-card-link" href="#/places" aria-label="Open the world map: ${st.worldBeen} countries">
+        <canvas class="world-card" data-keep="world-card" data-world-card aria-hidden="true"></canvas></a>
+        <p class="map-legend small"><b class="num">${st.worldBeen}</b>&nbsp;countries · ${Math.round(st.pct * 100)}% of the world
+          ${COUNTRY_STATUSES.filter(([k]) => st[k]).map(([k, name]) => html`<span><i class="dot" style="background:${col[k]}"></i>${st[k]} ${name.toLowerCase()}</span>`)}</p>`;
     },
   },
   {
-    id: 'people', title: 'People to follow up', icon: 'users',
+    id: 'people', title: 'People to follow up', icon: 'users', href: APPS.racine,
     tools: () => APPS.racine ? html`<a class="icon-btn small" href="${APPS.racine}" target="_blank" rel="noopener" aria-label="Open Racine">${icon('users')}</a>` : '',
     body(ctx) {
       const missing = notConfigured(ctx, 'racine', 'Racine', 'people to follow up');
@@ -277,12 +280,12 @@ export const PINS = [
 ];
 
 PINS.push({
-  id: 'news', title: 'News', icon: 'newspaper',
+  id: 'news', title: 'News', icon: 'newspaper', href: '#/news',
   tools: () => html`<a class="icon-btn small" href="#/news" aria-label="All news">${icon('chevron-right')}</a>`,
   body: () => newsCard(),
 });
 
-PINS.push(...MORE_PINS, ...LIFE_PINS);
+PINS.push(...MORE_PINS, ...LIFE_PINS, ...EXTRA_PINS);
 
 export function initials(name) {
   return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -307,9 +310,9 @@ function goalTile(g, ctx, pockets) {
     big = `${ms.filter((m) => m.done).length}/${ms.length}`; sub = ms.length ? 'steps done' : 'add the steps';
   } else { big = `${Math.round(p * 100)}%`; sub = 'done'; }
   const hue = nameHue(g.title);
-  return html`<a href="#/goal/${g.id}" class="goal-tile ${t ? 'has-photo' : ''}" style="--gh:${hue};${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">
+  return html`<a href="#/goal/${g.id}" class="goal-tile ${t ? 'has-photo' : ''}" style="--gh:${hue};${g.color ? `--gc:${g.color};` : ''}${t ? `background-image:url('${t}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">
     <span class="gt-top">${left != null ? html`<span class="gt-chip">${left >= 0 ? `${left} d left` : 'overdue'}</span>` : html`<span></span>`}${t ? '' : icon(g.mode === 'linked' ? 'coins' : /km|mi/.test(g.unit || '') ? 'footprints' : 'target')}</span>
-    <span class="gt-bottom"><b class="gt-title">${g.title}</b>
+    <span class="gt-bottom"><b class="gt-title">${g.emoji ? `${g.emoji} ` : ''}${g.title}</b>
       <span class="gt-big num">${big}</span><span class="gt-sub">${sub}</span>
       <span class="gt-bar"><i style="width:${Math.round(p * 100)}%"></i></span></span>
   </a>`;
@@ -345,11 +348,11 @@ function expectedHtml(ctx) {
   const g = expectedGroups(ctx.doc.income, ctx.td);
   const secs = sectionTotals(ctx.doc.income);
   const next = [...g.late, ...g.thisMonth, ...g.later].slice(0, 3);
-  if (!next.length) return html`<a class="expected-line" href="#/money">${icon('clock')} <span>Nothing expected · <span class="muted">add an invoice or payslip</span></span></a>`;
+  if (!next.length) return html`<a class="expected-line" href="#/income">${icon('clock')} <span>Nothing expected · <span class="muted">add an invoice or payslip</span></span></a>`;
   return html`<div class="exp-box">
-    <a class="exp-head" href="#/money"><span class="lbl">${icon('clock')} Expected</span><b class="num">${fmtMoney(g.total, { whole: true })}</b></a>
+    <a class="exp-head" href="#/income"><span class="lbl">${icon('clock')} Expected</span><b class="num">${fmtMoney(g.total, { whole: true })}</b></a>
     ${secs.length > 1 ? html`<div class="exp-secs">${secs.map((x) => html`<span title="${x.name}">${icon(x.icon)}<b class="num">${fmtMoney(x.total, { whole: true })}</b></span>`)}</div>` : ''}
-    <ul class="exp-list">${next.map((i) => html`<li class="${i.date && i.date < ctx.td ? 'late' : ''}"><a href="#/money">${payerLogo(ctx.doc, i.source, { size: 'small' })}
+    <ul class="exp-list">${next.map((i) => html`<li class="${i.date && i.date < ctx.td ? 'late' : ''}"><a href="#/income">${payerLogo(ctx.doc, i.source, { size: 'small' })}
       <span class="exp-who">${i.source || i.description || 'Income'}</span><span class="muted tiny">${i.date ? (i.date < ctx.td ? 'late' : fmtRelDay(i.date)) : ''}</span><b class="num">${fmtMoney(i.amount, { whole: true })}</b></a></li>`)}</ul>
   </div>`;
 }
@@ -380,7 +383,7 @@ export const NOTE_TINTS = ['light', 'dark'];
 
 /** The wall of notes: your own notes, light or dark, each with pictures if you add some. */
 PINS.push({
-  id: 'notes', title: 'Notes', icon: 'sticky-note',
+  id: 'notes', title: 'Notes', icon: 'sticky-note', href: '#/notes',
   tools: () => html`<button type="button" class="icon-btn small" data-act="new-note" aria-label="New note">${icon('plus')}</button>`,
   body(ctx) {
     const notes = alive(ctx.doc.notes).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
@@ -390,15 +393,18 @@ PINS.push({
   },
 });
 
-function noteCard(n, ctx) {
+export function noteCard(n, ctx, { page = false } = {}) {
   const pics = alive(ctx.doc.images).filter((i) => i.entity === 'note' && i.entityId === n.id);
-  return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''}" data-note="${n.id}">
+  return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''} ${n.color ? 'has-colour' : ''}" data-note="${n.id}" style="${/^#[0-9a-f]{6}$/i.test(n.color || '') ? `--nc:${n.color}` : ''}">
+    ${n.emoji ? html`<span class="note-emoji" aria-hidden="true">${n.emoji}</span>` : ''}
     ${pics.length ? html`<div class="note-pics n${Math.min(pics.length, 3)}">${pics.slice(0, 4).map((i) => {
       const t = ctx.thumb(i.id);
       return html`<span class="note-pic" style="${t ? `background-image:url('${t}')` : ''}"><button type="button" class="note-pic-x" data-act="note-pic-remove" data-id="${i.id}" aria-label="Remove picture">${icon('x')}</button></span>`;
     })}</div>` : ''}
-    <textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Write anything…" rows="${Math.min(10, Math.max(2, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>
+    <textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Write anything…" rows="${Math.min(page ? 18 : 10, Math.max(2, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>
     <div class="note-tools">
+      ${emojiBtn('notes', n, { size: 'small' })}
+      ${page ? colourPick(n.color || '#FFD43B', { act: 'rec-colour', label: 'Note colour', data: { coll: 'notes', id: n.id } }) : ''}
       <button type="button" class="link-btn" data-act="note-pic" data-id="${n.id}" aria-label="Add a picture" title="Add a picture">${icon('image')}</button>
       <button type="button" class="link-btn" data-act="note-tint" data-id="${n.id}" aria-label="Light or dark note" title="Light or dark">${raw('<span class="tint-dot"></span>')}</button>
       <button type="button" class="link-btn" data-act="note-delete" data-id="${n.id}" aria-label="Delete note" title="Delete">${icon('trash-2')}</button>

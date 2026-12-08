@@ -13,7 +13,7 @@ export function defaultDoc() {
   return {
     v: 1,
     reminders: [], goals: [], milestones: [], projects: [], items: [], places: [], events: [],
-    blocked: [], income: [], notes: [], images: [], habits: [], countdowns: [], learning: [], journal: [],
+    blocked: [], income: [], notes: [], images: [], habits: [], countdowns: [], learning: [], journal: [], payers: [], countries: [], wellness: [], reviews: [],
     purged: {},
     settings: {
       updatedAt: now,

@@ -11,9 +11,11 @@ import { panelShell, field, textarea, select, chip, empty, act, toast, removeWit
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { searchPlaces, reverse, drawMap, STATUS_COLOURS } from '../modules/map.js';
 import { go } from '../modules/router.js';
+import { worldSection, mountWorld } from './world.js';
+import { emojiBtn, styleTools } from '../modules/style.js';
 
 const STATUSES = [['wishlist', 'Wishlist'], ['planned', 'Planned'], ['booked', 'Booked'], ['visited', 'Visited']];
-export const ui = { status: '', month: '', maxBudget: '', maxDays: '', search: '', results: [], searching: false, searchError: '', go: { length: null, months: 6, results: null, forId: null } };
+export const ui = { tab: 'world', status: '', month: '', maxBudget: '', maxDays: '', search: '', results: [], searching: false, searchError: '', go: { length: null, months: 6, results: null, forId: null } };
 
 let searchTimer = null;
 export function onPlaceSearch(value) {
@@ -38,6 +40,7 @@ function addPlace(fields) {
 act('new-place', () => { go('places'); requestAnimationFrame(() => document.querySelector('[data-place-search]')?.focus()); });
 act('place-pick-result', (el) => { const r = ui.results[+el.dataset.i]; if (r) addPlace({ name: r.name, city: r.city, country: r.country, lat: r.lat, lng: r.lng }); });
 act('place-add-blank', () => addPlace({ name: ui.search.trim() || 'New place' }));
+act('places-tab', (el) => { ui.tab = el.dataset.value; });
 act('places-status', (el) => { ui.status = ui.status === el.dataset.value ? '' : el.dataset.value; });
 act('places-month', (el) => { ui.month = el.value; });
 act('place-delete', (el) => { removeWithUndo('places', el.dataset.id, 'Place deleted'); go('places'); });
@@ -81,8 +84,10 @@ function filtered() {
 }
 
 export function placesPanel(ctx) {
+  const tabs = html`<div class="tabs big-tabs" role="tablist" aria-label="Places">${[['world', 'World', 'globe'], ['places', 'Places to visit', 'map-pin']].map(([k, t, i]) => html`<button type="button" role="tab" aria-selected="${ui.tab === k}" class="tab-btn ${ui.tab === k ? 'on' : ''}" data-act="places-tab" data-value="${k}">${icon(i)} ${t}</button>`)}</div>`;
+  if (ui.tab === 'world') return panelShell({ title: 'Places', sub: 'The countries you\'ve been to, and where you want to go', body: html`${tabs}${worldSection(ctx)}`, wide: true });
   const list = filtered();
-  const body = html`
+  const body = html`${tabs}
     <div class="place-search">
       <input class="input" data-place-search value="${ui.search}" placeholder="Add a place: search a city, a park, a museum…" aria-label="Search a place to add" autocomplete="off">
       ${ui.search.trim().length >= 2 ? html`<ul class="results" role="listbox">
@@ -106,7 +111,7 @@ export function placesPanel(ctx) {
           const t = thumbUrl(p.coverId);
           return html`<a class="polaroid" href="#/place/${p.id}" style="--rot:${(p.id.charCodeAt(0) % 5) - 2}deg">
             <span class="polaroid-photo" style="${t ? `background-image:url('${t}')` : ''}">${t ? '' : icon('map-pin')}</span>
-            <span class="hand">${p.name}</span>
+            <span class="hand">${p.emoji ? `${p.emoji} ` : ''}${p.name}</span>
             <span class="muted tiny"><i class="dot" style="background:${STATUS_COLOURS[p.status || 'wishlist']}"></i>${STATUSES.find(([v]) => v === (p.status || 'wishlist'))[1]}${p.idealDays ? ` · ${p.idealDays} d` : ''}${p.budget ? ` · ${fmtMoney(p.budget, { whole: true })}` : ''}</span>
           </a>`;
         })}</div>` : empty(store.list('places').length ? 'No place matches these filters.' : 'Search above or click the map to add the first place.', null)}
@@ -126,7 +131,7 @@ export function placePanel(ctx, id, query = {}) {
   const body = html`
     <div class="cover ${cover ? '' : 'none'}" style="${cover ? `background-image:url('${cover}')` : ''}">
       <div class="cover-tools"><button type="button" class="btn small" data-act="place-cover" data-id="${p.id}">${icon('image')} ${cover ? 'Change photo' : 'Add a photo'}</button></div></div>
-    ${field('places', p, 'name', { cls: 'title-input', label: 'Place' })}
+    <div class="row title-row">${emojiBtn('places', p)}${field('places', p, 'name', { cls: 'title-input grow', label: 'Place' })}</div>
     <div class="form-grid">
       <label>City ${field('places', p, 'city')}</label>
       <label>Country ${field('places', p, 'country')}</label>
@@ -159,7 +164,8 @@ export function placePanel(ctx, id, query = {}) {
 }
 
 /** After the panel is drawn: the big map. */
-export async function mountPlacesMap(root) {
+export async function mountPlacesMap(root, ctx) {
+  if (ctx && root.querySelector('[data-world-map]')) mountWorld(root, ctx);
   const el = root.querySelector('[data-places-map]');
   if (!el) return;
   try {

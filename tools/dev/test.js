@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
@@ -75,7 +75,7 @@ async function offline(context) {
         await p.waitForTimeout(400);
         for (const name of PANELS) {
           await p.evaluate((h) => { location.hash = `#/${h}`; }, name);
-          await p.waitForTimeout(name === 'calendar' || name === 'places' ? 900 : 250);
+          await p.waitForTimeout(name === 'calendar' || name === 'places' ? 1500 : 250);
           if (name && !(await p.$('.panel'))) errors.push(`no panel for ${name}`);
           if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace('/', '-')}.png`), fullPage: !name && label !== 'iphone' });
         }
@@ -87,6 +87,7 @@ async function offline(context) {
         const added = await p.evaluate(() => window.__atlas.store.list('reminders').some((r) => r.title === 'Call Tom'));
         if (!added) errors.push('quick add did not make the reminder');
         await p.keyboard.press('Escape');
+        await p.waitForFunction(() => getComputedStyle(document.querySelector('#board')).transform === 'none');
         await p.click('#board', { position: { x: 5, y: 5 } });
         await p.keyboard.press('Meta+k');
         await p.waitForSelector('.pal');

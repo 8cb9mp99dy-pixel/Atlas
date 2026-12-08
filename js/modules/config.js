@@ -15,4 +15,7 @@ export const APPS = {
 export const LIBS = {
   leafletJs: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
   leafletCss: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+  // Country shapes (Natural Earth, public domain): 1:50m for the card, 1:10m (every small country) for the page.
+  world50: 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json',
+  world10: 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-10m.json',
 };
