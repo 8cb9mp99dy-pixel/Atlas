@@ -353,3 +353,13 @@ kbd { font-family: var(--font); font-size: .72rem; color: var(--muted); padding:
 .jr-close { position: absolute; top: 1rem; right: 1rem; background: rgba(255, 255, 255, 0.9); color: #111; }
 .ic-eur { display: inline-flex; align-items: center; font-weight: 700; color: var(--muted); }
 .ic-inv { width: 8rem; }
+
+/* Colour fields: the swatch and a pipette beside it (ui.js colourPick). */
+.colour-pick { display: inline-flex; align-items: center; gap: 0.125rem; vertical-align: middle; }
+.colour-pick input[type=color] { width: 2rem; height: 1.625rem; border: 0; padding: 0; background: none; cursor: pointer; }
+.colour-pick .pipette { padding: 0.25rem; color: var(--muted); }
+.colour-pick .pipette:hover { color: var(--text); }
+.colours .colour-pick { margin-left: 0.25rem; }
+/* A linked calendar's own colour (Settings → Apple Calendar), set as --kc on the item. */
+[style*="--kc"] > .kdot { background: var(--kc); box-shadow: none; }
+.cal-item.is-linked[style*="--kc"] { box-shadow: inset 0.1875rem 0 0 var(--kc), inset 0 0 0 1px var(--hairline); color: var(--text); }

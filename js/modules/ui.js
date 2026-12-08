@@ -108,6 +108,32 @@ export function panelShell({ title, sub = '', body, actionsHtml = '', wide = fal
 export const chip = (label, { on = false, act: a = '', value = '', cls = '' } = {}) =>
   html`<button type="button" class="chip ${on ? 'on' : ''} ${cls}" aria-pressed="${on}" data-act="${a}" data-value="${value}">${label}</button>`;
 
+/** A colour field with a pipette, used wherever a colour is chosen. attrs: data-* for its action
+ * (the input's change runs it, like any input[type=color] with data-act). The pipette takes a
+ * colour from anywhere on screen where the browser can (EyeDropper); elsewhere it opens the
+ * system colour picker, which has its own pipette (Safari on the Mac and the iPhone). */
+export function colourPick(value, { act: a, label = 'Colour', data = {} } = {}) {
+  const v = /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#868E96';
+  const d = Object.entries(data).map(([k, x]) => ` data-${k}="${escapeHtml(String(x))}"`).join('');
+  return raw(`<span class="colour-pick"><input type="color" value="${v}" data-act="${a}"${d} aria-label="${escapeHtml(label)}"><button type="button" class="link-btn pipette" data-act="eyedrop" aria-label="Pick a colour from the screen: ${escapeHtml(label)}" title="Pick a colour from the screen">${icon('pipette')}</button></span>`);
+}
+act('eyedrop', async (el) => {
+  const input = el.closest('.colour-pick')?.querySelector('input[type=color]');
+  if (!input) return;
+  if (!('EyeDropper' in window)) { input.click(); return; }
+  try {
+    const { sRGBHex } = await new window.EyeDropper().open();
+    const hex = /^#[0-9a-f]{6}$/i.test(sRGBHex) ? sRGBHex : rgbToHex(sRGBHex);
+    if (!hex) return;
+    input.value = hex;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  } catch { /* closed with Esc */ }
+});
+function rgbToHex(s) {
+  const m = String(s).match(/(\d+)\D+(\d+)\D+(\d+)/);
+  return m ? `#${[m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, '0')).join('')}` : '';
+}
+
 export function empty(text, buttonLabel, a, value = '') {
   return html`<div class="empty-state"><p class="muted">${text}</p>${buttonLabel ? html`<button type="button" class="btn" data-act="${a}" data-value="${value}">${icon('plus')} ${buttonLabel}</button>` : ''}</div>`;
 }

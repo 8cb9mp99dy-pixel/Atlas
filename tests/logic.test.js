@@ -4,6 +4,7 @@ import { buildIcs, icsFold, icsEscape, docToIcsItems } from '../js/modules/ics.j
 import { mergeDocs, mergeRecords } from '../js/modules/merge.js';
 import { monthSummary, expectedGroups, parseAmount, fmtMoney, setHidden } from '../js/modules/money.js';
 import { withDefaults, defaultDoc } from '../js/modules/store.js';
+import { datedItems } from '../js/modules/select.js';
 
 test('free windows: avoid busy days and blocked weeks, never overlap', () => {
   const w = freeWindows({ from: '2027-01-01', months: 1, length: 3, busy: [{ start: '2027-01-04', end: '2027-01-08' }], max: 20 });
@@ -39,9 +40,15 @@ test('ics: all-day end is exclusive, timed events carry a time zone, deleted = c
   ok(ics.includes('SUMMARY:Trip\\, Lisbon'));
   ok(ics.includes('DTSTART;TZID=Europe/Amsterdam:20270112T143000'));
   ok(/UID:ev-e2@atlas[\s\S]*STATUS:CANCELLED/.test(ics));
-  ok(ics.includes('UID:rem-r1@atlas'));
+  ok(!ics.includes('rem-r1'), 'reminders stay out of the feed');
   ok(ics.endsWith('END:VCALENDAR\r\n'));
-  equal((ics.match(/BEGIN:VEVENT/g) || []).length, 3);
+  equal((ics.match(/BEGIN:VEVENT/g) || []).length, 2);
+});
+test('calendar items: no reminders, a linked calendar keeps its colour', () => {
+  const doc = { settings: { calendars: [{ id: 'c1', name: 'Home', color: '#FF9500' }] }, events: [], milestones: [], projects: [], blocked: [],
+    reminders: [{ id: 'r1', title: 'Pay rent', due: '2027-01-01' }] };
+  const items = datedItems(doc, [{ id: 'x', calId: 'c1', title: 'Dinner', start: '2027-01-02' }, { id: 'y', calId: 'gone', title: 'Old', start: '2027-01-03' }]);
+  equal(items.map((i) => [i.kind, i.color]), [['linked', '#FF9500'], ['linked', undefined]]);
 });
 
 test('merge: newer record wins on each side, new records from both kept', () => {

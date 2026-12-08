@@ -3,7 +3,7 @@
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { COLLECTIONS } from '../modules/merge.js';
-import { panelShell, field, select, chip, act, toast, confirmBox } from '../modules/ui.js';
+import { panelShell, field, select, chip, act, toast, confirmBox, colourPick } from '../modules/ui.js';
 import { setThemePref, getThemePref } from '../modules/theme.js';
 import { pairingLink, state as syncState, syncNow, rpc, getSecret, makeSecret, boardCode, joinWithLink } from '../modules/sync.js';
 import { SOURCES, source, refreshSources, ago, loading } from '../modules/sources.js';
@@ -89,12 +89,16 @@ act('blocked-add', () => {
   store.add('blocked', { label: 'Exam week', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) });
 });
 act('blocked-delete', (el) => { store.remove('blocked', el.dataset.id); toast('Removed', { undo: () => store.restore('blocked', el.dataset.id) }); });
+// Colours offered to a newly linked calendar, one each (Apple Calendar's own set); change it with the picker.
+const CAL_COLOURS = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#AF52DE', '#A2845E', '#FF2D55'];
 act('cal-add', async (el) => {
   const f = el.closest('[data-cal-form]');
   const name = f.querySelector('[name="cal-name"]').value.trim() || 'Calendar';
   const url = f.querySelector('[name="cal-url"]').value.trim();
   if (!calendarUrl(url)) { toast('Paste a webcal:// or https:// link from iCloud, Google or Outlook.'); return; }
-  const cals = [...(store.getDoc().settings.calendars || []), { id: Math.random().toString(36).slice(2, 10), name, url }];
+  const had = store.getDoc().settings.calendars || [];
+  const color = CAL_COLOURS.find((c) => !had.some((x) => x.color === c)) || CAL_COLOURS[had.length % CAL_COLOURS.length];
+  const cals = [...had, { id: Math.random().toString(36).slice(2, 10), name, url, color }];
   store.setSettings({ calendars: cals });
   f.querySelectorAll('input').forEach((i) => { i.value = ''; });
   toast(`${name} linked. Reading it…`);
@@ -107,6 +111,7 @@ act('cal-remove', (el) => {
   toast('Calendar unlinked', { undo: () => store.setSettings({ calendars: before }) });
 });
 act('cal-refresh', () => refreshSources('calendars'));
+act('cal-colour', (el) => store.setSettings({ calendars: (store.getDoc().settings.calendars || []).map((c) => (c.id === el.dataset.id ? { ...c, color: el.value } : c)) }));
 act('event-colour', (el) => store.setSettings({ eventColors: { ...store.getDoc().settings.eventColors, [el.dataset.kind]: el.value } }));
 act('export-json', () => {
   const blob = new Blob([JSON.stringify(store.getDoc(), null, 2)], { type: 'application/json' });
@@ -215,7 +220,7 @@ export function settingsPanel(ctx, params) {
         <p><b>iPhone</b>: Calendar → Calendars → ⓘ next to the calendar → turn on <b>Public Calendar</b> → Share Link… → Copy.</p>
         <p class="muted small">Only someone with the link can read it. Atlas reads it on its server when you open it, and never changes it. Google and Outlook calendars work the same way (their "secret address in iCal format").</p></details>
       <section class="block"><h4>Linked calendars</h4>
-        ${cals.length ? html`<ul class="toggle-list">${cals.map((c) => html`<li class="row-between"><span>${icon('calendar')} <b>${c.name}</b> <span class="muted tiny">${String(c.url).replace(/^[a-z]+:\/\/([^/]+).*$/, '$1')}</span></span>
+        ${cals.length ? html`<ul class="toggle-list">${cals.map((c) => html`<li class="row-between"><span>${colourPick(c.color || '#636366', { act: 'cal-colour', label: `${c.name} colour`, data: { id: c.id } })} <b>${c.name}</b> <span class="muted tiny">${String(c.url).replace(/^[a-z]+:\/\/([^/]+).*$/, '$1')}</span></span>
           <button type="button" class="btn small btn-danger" data-act="cal-remove" data-id="${c.id}">Unlink</button></li>`)}</ul>
           <p class="muted small">${st.status === 'ok' ? `${(st.payload.events || []).length} events read ${ago(st.fetchedAt)}.${(st.payload.errors || []).length ? ` ${st.payload.errors.join(' ')}` : ''}` : st.error || 'Not read yet.'} <button type="button" class="link-btn" data-act="cal-refresh" aria-label="Read again">${icon('refresh-cw')}</button></p>`
           : html`<p class="muted small">None yet.</p>`}
@@ -225,7 +230,8 @@ export function settingsPanel(ctx, params) {
         <label class="full">Link <input class="input mono" name="cal-url" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off"></label></div>
         <div class="row"><button type="button" class="btn btn-primary" data-act="cal-add">${icon('calendar-sync')} Link this calendar</button></div>
       </section>
-      <section class="block"><h4>Reminders</h4><p class="muted small">Apple Reminders has no link to share, so Atlas can't read it. Atlas has its own reminders (top bar, ⌘K), and its calendar feed puts them in Apple Calendar.</p></section>`;
+      <p class="muted small">Each calendar keeps its colour on the board and in Atlas's calendar. Tap the colour to change it, or the pipette to pick one from the screen.</p>
+      <section class="block"><h4>Reminders</h4><p class="muted small">Apple Reminders has no link to share, so Atlas can't read it. Atlas has its own reminders (top bar, ⌘K, the Reminders card); they stay out of every calendar.</p></section>`;
   } else if (sec === 'claude') {
     const k = s.mcpKey;
     body = html`<section class="block"><h4>${icon('plug')} Connect your Claude chat (free with your Claude plan)</h4>
@@ -250,7 +256,7 @@ export function settingsPanel(ctx, params) {
       <p class="muted small">The key can only send Hybrid's summary: it cannot read or change anything else in Atlas. Hybrid's setup is in the email "Connect Hybrid to Atlas" (the prompt to give Hybrid's Claude Code).</p>`;
   } else if (sec === 'feed') {
     const t = s.icsToken;
-    body = html`<p>Subscribe once and your Atlas events, trips, deadlines, dated reminders and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>
+    body = html`<p>Subscribe once and your Atlas events, trips, deadlines and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>
       ${t ? html`<input class="input mono" readonly value="${feedUrl().replace(/^https:/, 'webcal:')}" aria-label="Calendar feed link" onclick="this.select()">
         <div class="row"><button type="button" class="btn btn-primary" data-act="feed-copy">${icon('copy')} Copy the link</button>
         <button type="button" class="btn" data-act="feed-make">${icon('refresh-cw')} New link (the old one stops)</button>
@@ -266,7 +272,7 @@ export function settingsPanel(ctx, params) {
       <ul class="blocked-list">${rows.map((b) => html`<li>${field('blocked', b, 'label', { cls: 'grow', label: 'Label' })}${field('blocked', b, 'start', { type: 'date', label: 'From' })}<span>→</span>${field('blocked', b, 'end', { type: 'date', label: 'To' })}
         <button type="button" class="icon-btn small" data-act="blocked-delete" data-id="${b.id}" aria-label="Remove">${icon('trash-2')}</button></li>`)}</ul>
       <button type="button" class="btn" data-act="blocked-add">${icon('plus')} Add a period</button>
-      <section class="block"><h4>Event colours</h4><ul class="colour-list">${[...KINDS, ['reminder', 'Reminder']].map(([k, t]) => html`<li><label><input type="color" value="${(s.eventColors || {})[k] || '#868E96'}" data-act="event-colour" data-kind="${k}" aria-label="${t} colour"> ${t}</label></li>`)}</ul></section>`;
+      <section class="block"><h4>Event colours</h4><ul class="colour-list">${KINDS.map(([k, t]) => html`<li><label>${colourPick((s.eventColors || {})[k], { act: 'event-colour', label: `${t} colour`, data: { kind: k } })} ${t}</label></li>`)}</ul></section>`;
   } else if (sec === 'data') {
     const trash = trashRows();
     body = html`<section class="block"><h4>Backup</h4><p class="muted small">Everything you typed in Atlas in one file (pictures stay in the cloud).</p>

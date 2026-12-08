@@ -17,7 +17,7 @@ const ICONS = [
   'sparkles', 'send', 'key-round', 'rotate-ccw', 'locate', 'arrow-up', 'circle-check', 'calendar-sync',
   'graduation-cap', 'book-open', 'smile', 'frown', 'meh', 'laugh', 'annoyed', 'notebook-pen', 'mountain', 'route', 'zap',
   'coins', 'footprints', 'plug', 'bot', 'command', 'arrow-right', 'corner-down-left', 'map-pinned', 'trophy',
-  'laptop', 'video', 'camera', 'chart-pie', 'briefcase', 'building-2', 'receipt', 'file-text', 'printer', 'award', 'store', 'banknote', 'chevron-up', 'chevron-down', 'circle-play', 'film',
+  'laptop', 'video', 'camera', 'chart-pie', 'briefcase', 'building-2', 'receipt', 'file-text', 'printer', 'award', 'store', 'banknote', 'chevron-up', 'chevron-down', 'circle-play', 'film', 'pipette', 'palette',
 ];
 
 const dir = process.argv[2];

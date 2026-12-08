@@ -1,4 +1,5 @@
-// iCalendar (RFC 5545) for Atlas: events, trips, deadlines, dated reminders, blocked periods.
+// iCalendar (RFC 5545) for Atlas: events, trips, deadlines, blocked periods. Reminders stay out of
+// every calendar (the user's rule, 8 Dec 2026).
 // Pure and shared: the browser uses it for "Download .ics", and the atlas-ics Edge Function
 // imports the same file for the subscribed feed (tools/dev/copy-shared.js keeps the copy equal).
 
@@ -84,11 +85,6 @@ export function docToIcsItems(doc) {
   for (const e of doc.events || []) {
     out.push({ uid: `ev-${e.id}`, title: e.title, start: e.start, end: e.end, startTime: e.allDay ? null : e.startTime,
       endTime: e.allDay ? null : e.endTime, allDay: !!e.allDay, notes: e.notes, category: e.kind, updatedAt: e.updatedAt, cancelled: cancelled(e) });
-  }
-  for (const r of doc.reminders || []) {
-    if (!r.due) continue;
-    out.push({ uid: `rem-${r.id}`, title: `${r.status === 'done' ? '✓ ' : ''}${r.title}`, start: r.due, startTime: r.allDay === false ? r.time : null,
-      allDay: r.allDay !== false || !r.time, notes: r.notes, category: 'reminder', updatedAt: r.updatedAt, cancelled: cancelled(r) });
   }
   for (const b of doc.blocked || []) {
     out.push({ uid: `blk-${b.id}`, title: b.label || 'Blocked', start: b.start, end: b.end, allDay: true, category: 'blocked',

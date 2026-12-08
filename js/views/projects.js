@@ -4,7 +4,7 @@ import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { projectProgress, isStale, projectTouched } from '../modules/select.js';
 import { fmtDate, fmtRelDay, ymd } from '../modules/dates.js';
-import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, ring } from '../modules/ui.js';
+import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, ring, colourPick } from '../modules/ui.js';
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { go } from '../modules/router.js';
 import { ago } from '../modules/sources.js';
@@ -27,7 +27,7 @@ act('project-cover', async (el) => {
   if (!file) return;
   try { const img = await addImage(file, 'project', el.dataset.id, { role: 'cover' }); store.update('projects', el.dataset.id, { coverId: img.id }); } catch (e) { toast(e.message); }
 });
-act('project-colour', (el) => store.update('projects', el.dataset.id, { colour: el.dataset.value }));
+act('project-colour', (el) => store.update('projects', el.dataset.id, { colour: el.dataset.value || el.value }));
 act('link-add', (el) => {
   const p = store.get('projects', el.dataset.id);
   store.update('projects', p.id, { links: [...(p.links || []), { url: '', label: '' }] });
@@ -99,7 +99,7 @@ export function projectPanel(ctx, id) {
       <label>Deadline ${field('projects', p, 'deadline', { type: 'date' })}</label>
       <label>Status ${select('projects', p, 'status', [['active', 'Active'], ['paused', 'Paused'], ['done', 'Done'], ['dropped', 'Dropped']])}</label>
       <label>Goal ${select('projects', p, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])])}</label>
-      <div class="colours" role="group" aria-label="Colour">${COLOURS.map((c) => html`<button type="button" class="swatch ${p.colour === c ? 'on' : ''}" style="background:${c}" data-act="project-colour" data-id="${p.id}" data-value="${c}" aria-label="Colour ${c}" aria-pressed="${p.colour === c}"></button>`)}</div>
+      <div class="colours" role="group" aria-label="Colour">${COLOURS.map((c) => html`<button type="button" class="swatch ${p.colour === c ? 'on' : ''}" style="background:${c}" data-act="project-colour" data-id="${p.id}" data-value="${c}" aria-label="Colour ${c}" aria-pressed="${p.colour === c}"></button>`)}${colourPick(p.colour, { act: 'project-colour', label: 'Your own colour', data: { id: p.id } })}</div>
     </div>
     <div class="kanban" data-kanban="${p.id}">${COLUMNS.map(([col, label]) => {
       const list = cards.filter((c) => (c.column || 'idea') === col);

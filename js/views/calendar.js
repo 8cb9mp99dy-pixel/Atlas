@@ -1,5 +1,5 @@
 // Calendar: month, week and agenda views drawn by Atlas itself (no library), in the board's
-// black-and-white style: your events, dated reminders, milestones, project deadlines, trips,
+// black-and-white style: your events (never reminders), milestones, project deadlines, trips,
 // Apple Calendar (grey, read-only) and exam weeks shaded. Click a day to see it and add to it,
 // click an event to edit it beside the calendar, drag an event onto another day to move it.
 import { html, raw, icon } from '../modules/dom.js';
@@ -8,6 +8,8 @@ import { datedItems, byDay } from '../modules/select.js';
 import { ymd, parseYmd, addDays, addMonths, startOfWeek, fmtDay, fmtDate, DOW_SHORT, MONTH_LONG } from '../modules/dates.js';
 import { panelShell, field, textarea, select, act, toast, removeWithUndo } from '../modules/ui.js';
 import { buildIcs, docToIcsItems } from '../modules/ics.js';
+
+const safeColour = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : 'var(--muted)');
 
 export const KINDS = [['personal', 'Personal'], ['trip', 'Trip'], ['deadline', 'Deadline'], ['exam', 'Exam'], ['work', 'Work'], ['custom', 'Other']];
 const ui = { editing: null, view: '', date: null, sel: null };
@@ -74,7 +76,7 @@ function itemChip(i, day, { full = false } = {}) {
   const cls = ['cal-item', multi ? 'is-span' : '', i.allDay && !multi ? 'is-allday' : '', i.done ? 'is-done' : '', i.kind === 'linked' ? 'is-linked' : '', multi && day === i.start ? 'span-start' : '', multi && day === i.end ? 'span-end' : ''].filter(Boolean).join(' ');
   const showTitle = true;
   return html`<button type="button" class="${cls}" data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}"
-    ${movable(i) && !narrow() ? raw(`draggable="true" data-cal-drag="${i.ref.coll}:${i.ref.id}:${i.start}"`) : ''} title="${i.title}${i.calName ? ` · ${i.calName}` : ''}">
+    ${movable(i) && !narrow() ? raw(`draggable="true" data-cal-drag="${i.ref.coll}:${i.ref.id}:${i.start}"`) : ''} title="${i.title}${i.calName ? ` · ${i.calName}` : ''}"${i.color ? raw(` style="--kc:${safeColour(i.color)}"`) : ''}>
     ${multi ? '' : html`<i class="kdot k-${i.kind}"></i>`}${!multi && i.startTime ? html`<span class="num">${i.startTime}</span>` : ''}<span class="t">${showTitle ? i.title : raw('&nbsp;')}</span></button>`;
 }
 
@@ -147,7 +149,7 @@ function agendaView(items, td) {
     const date = parseYmd(d);
     return html`<li class="${d === td ? 'is-today' : ''}">
       <button type="button" class="ag-day" data-act="cal-day" data-day="${d}"><span class="dow">${DOW_SHORT[(date.getDay() + 6) % 7]}</span><span class="cal-num num">${date.getDate()}</span><span class="mon">${MONTH_LONG[date.getMonth()].slice(0, 3)}</span></button>
-      <div class="ag-items">${list.filter((i) => i.kind !== 'blocked').map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}">
+      <div class="ag-items">${list.filter((i) => i.kind !== 'blocked').map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}"${i.color ? raw(` style="--kc:${safeColour(i.color)}"`) : ''}>
         <i class="kdot k-${i.kind}"></i><span class="num ag-time">${hm(i) || (i.start !== i.end ? `${fmtDay(i.start)} – ${fmtDay(i.end)}` : 'All day')}</span><span class="ag-title">${i.title}</span>${i.calName ? html`<span class="muted tiny">${i.calName}</span>` : ''}</button>`)}</div>
     </li>`;
   })}</ol>`;
@@ -158,7 +160,7 @@ function dayPanel(items, d) {
   return html`<aside class="cal-side" aria-label="${fmtDay(d)}">
     <div class="row-between"><h4>${fmtDay(d)}</h4><button type="button" class="icon-btn small" data-act="cal-day-close" aria-label="Close">${icon('x')}</button></div>
     <form class="quick-add" data-form="cal-quick" data-day="${d}"><input name="q" class="ghost" placeholder="Add: 18:00 Dinner" aria-label="New event on ${fmtDay(d)}" autocomplete="off"></form>
-    ${list.length ? html`<div class="day-list">${list.map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}">
+    ${list.length ? html`<div class="day-list">${list.map((i) => html`<button type="button" class="ag-item ${i.done ? 'is-done' : ''}" data-act="cal-item" data-coll="${i.ref.coll}" data-id="${i.ref.id}" data-title="${i.title}" data-cal="${i.calName || ''}"${i.color ? raw(` style="--kc:${safeColour(i.color)}"`) : ''}>
       <i class="kdot k-${i.kind}"></i><span class="num ag-time">${hm(i) || 'All day'}</span><span class="ag-title">${i.title}</span></button>`)}</div>` : html`<p class="muted small">Nothing yet. Type above and press Enter.</p>`}
   </aside>`;
 }
