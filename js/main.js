@@ -2,7 +2,7 @@
 // it from the address (#/goal/abc), so the back button and links work. Everything on screen is
 // drawn from the document (store.js) and redrawn when it changes; a redraw keeps the field you are
 // typing in, its text and cursor, and the scroll of the panel.
-import { $, html, icon } from './modules/dom.js';
+import { $, html, icon, morph, morphChildren } from './modules/dom.js';
 import * as store from './modules/store.js';
 import { parseHash, go } from './modules/router.js';
 import { applyTheme, watchSystemTheme, getThemePref, setThemePref } from './modules/theme.js';
@@ -19,7 +19,7 @@ import { drawMap } from './modules/map.js';
 import { drawWorldCard } from './modules/world.js';
 import { countryRows, countryColours } from './views/world.js';
 import { seed } from './modules/seed.js';
-import { completeReminder, addReminderFromText, remindersPanel } from './views/reminders.js';
+import { tickReminder, addReminderFromText, remindersPanel } from './views/reminders.js';
 import { moneyPanel, incomePanel } from './views/money.js';
 import { examPanel } from './views/exam.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
@@ -96,13 +96,12 @@ function restore(root, m) {
 }
 /** Replaces root's content, carrying [data-keep] elements (maps, the calendar) across. */
 function patch(root, markup) {
-  const keep = new Map([...root.querySelectorAll('[data-keep]')].map((e) => [e.dataset.keep, e]));
   const m = remember(root);
-  root.innerHTML = markup;
-  for (const e of root.querySelectorAll('[data-keep]')) {
-    const old = keep.get(e.dataset.keep);
-    if (old) { old.className = e.className; e.replaceWith(old); }
-  }
+  const tmp = document.createElement('div');
+  tmp.innerHTML = markup;
+  // Only what changed is touched (morph, dom.js): pictures don't load again, the backdrop's
+  // fade doesn't replay, numbers never blink.
+  morphChildren(root, tmp);
   restore(root, m);
 }
 
@@ -139,11 +138,9 @@ function renderBoard(c) {
     if (el) next.classList.add('settled');
     if (el) {
       const m = remember(el);
-      const keep = el.querySelector('[data-keep]');
-      const slot = next.querySelector('[data-keep]');
-      if (keep && slot && keep.dataset.keep === slot.dataset.keep) slot.replaceWith(keep);
-      el.replaceWith(next);
-      restore(next, m);
+      morph(el, next);
+      el._html = markup;
+      restore(el, m);
     } else board.append(next);
   }
   for (const el of board.querySelectorAll('[data-pin]')) if (!seen.has(el.dataset.pin)) el.remove();
@@ -374,7 +371,7 @@ configureCapturePop({ capture, type: () => topUi.type });
 /* ---------- Actions used across the page ---------- */
 act('close-panel', () => { if (route.name !== 'home') go('home'); });
 act('nav', (el) => go(el.dataset.value));
-act('toggle-reminder', (el) => completeReminder(el.dataset.id));
+act('toggle-reminder', (el) => tickReminder(el));
 act('refresh-sources', () => refreshSources());
 act('new-note', () => newNote());
 act('note-tint', (el) => {

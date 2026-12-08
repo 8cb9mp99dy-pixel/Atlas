@@ -3,13 +3,13 @@
 // the text, an emoji and a colour (with the pipette).
 import { html, raw, icon, escapeHtml } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { panelShell, field, textarea, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
+import { panelShell, field, textarea, act, toast, removeWithUndo, colourPick, chip } from '../modules/ui.js';
 import { emojiBtn, styleTools, emo, rc } from '../modules/style.js';
 import { habitStreak, habitRate, lastDays, weekDays, daysUntil } from '../modules/habits.js';
 import { fmtDay, fmtDate, MONTH_SHORT, ymd, addDays, parseYmd, localDay } from '../modules/dates.js';
 import { fmtMoney } from '../modules/money.js';
 import { FOCUS_PIN, focusLog } from '../pins/more.js';
-import { noteCard } from '../pins/pins.js';
+import { noteCard, noteParse } from '../pins/pins.js';
 import { wellOf, WATER_GOAL, SLEEP_GOAL } from '../pins/extra.js';
 
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
@@ -110,15 +110,23 @@ export function learningPanel(ctx) {
 }
 
 /* ---------------- Notes ---------------- */
-const nui = { q: '' };
+const nui = { q: '', tag: '' };
 act('notes-q', (el) => { nui.q = el.value; });
+act('notes-tag', (el) => { nui.tag = nui.tag === el.dataset.value ? '' : el.dataset.value; });
 export function notesPanel(ctx) {
   const q = nui.q.trim().toLowerCase();
-  const notes = alive(ctx.doc.notes).filter((n) => !q || String(n.text || '').toLowerCase().includes(q)).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const all = alive(ctx.doc.notes);
+  const tags = [...new Set(all.flatMap((n) => noteParse(n.text).tags))].sort();
+  if (nui.tag && !tags.includes(nui.tag)) nui.tag = '';
+  const notes = all.filter((n) => (!q || String(n.text || '').toLowerCase().includes(q)) && (!nui.tag || noteParse(n.text).tags.includes(nui.tag)))
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const open = all.reduce((s, n) => { const p = noteParse(n.text); return s + p.todo - p.done; }, 0);
   const body = html`<div class="row-between"><input type="text" class="input" data-act="notes-q" value="${nui.q}" placeholder="Search your notes" aria-label="Search your notes"><button type="button" class="btn btn-primary" data-act="new-note">${icon('plus')} New note</button></div>
+    ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: nui.tag === t, act: 'notes-tag', value: t }))}</div>` : ''}
+    <p class="muted tiny">First line = the title · <b>[ ]</b> a box you tick on the card · <b>-</b> a point · <b>#word</b> a tag · links open · the bell sends the boxes to Reminders (“buy paper demain” gets its date).</p>
     <div class="note-wall big">${notes.map((n) => noteCard(n, ctx, { page: true }))}</div>
-    ${!notes.length ? html`<p class="muted">${q ? 'No note has that.' : 'No note yet.'}</p>` : ''}`;
-  return panelShell({ title: 'Notes', sub: `${alive(ctx.doc.notes).length} notes`, body, wide: true });
+    ${!notes.length ? html`<p class="muted">${q || nui.tag ? 'No note has that.' : 'No note yet.'}</p>` : ''}`;
+  return panelShell({ title: 'Notes', sub: `${all.length} notes${open ? ` · ${open} box${open === 1 ? '' : 'es'} to tick` : ''}`, body, wide: true });
 }
 
 /* ---------------- Water & sleep ---------------- */

@@ -1,11 +1,26 @@
 // News panel: headlines by topic, each opens the article in a new tab.
 import { html, icon } from '../modules/dom.js';
 import { panelShell, act } from '../modules/ui.js';
-import { TOPICS, news, newsLoading, refreshNews, newsTop, DEFAULT_TOPICS } from '../modules/news.js';
+import { TOPICS, news, newsLoading, refreshNews, newsTop, DEFAULT_TOPICS, sharpImage } from '../modules/news.js';
 import * as store from '../modules/store.js';
 import { ago } from '../modules/sources.js';
 
 const ui = { topic: 'all', choose: false };
+// Sharp pictures: the larger copy of each one (sharpImage); one that fails to load goes back to
+// the feed's own picture for the rest of the visit.
+const failed = new Set();
+const pic = (url) => { const big = sharpImage(url); return big && !failed.has(big) ? big : url; };
+const img = (url, cls) => html`<img class="${cls}" src="${pic(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLImageElement) || !/news-(lead-)?img/.test(t.className)) return;
+    const src = t.getAttribute('src');
+    if (failed.has(src)) return;
+    failed.add(src);
+    document.dispatchEvent(new CustomEvent('atlas:redraw'));
+  }, true);
+}
 const chosen = () => store.getDoc().settings.newsTopics || DEFAULT_TOPICS;
 act('news-topic', (el) => { ui.topic = el.dataset.value; });
 act('news-refresh', () => refreshNews(true, chosen()));
@@ -22,7 +37,7 @@ act('news-toggle-topic', (el) => {
 export function newsRow(it, { big = false } = {}) {
   const t = TOPICS.find((x) => x.id === it.topic);
   return html`<li><a class="news-row ${big ? 'big' : ''}" href="${it.link}" target="_blank" rel="noopener noreferrer">
-    ${it.image ? html`<img class="news-img" src="${it.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : html`<span class="news-img none">${icon(t ? t.icon : 'newspaper')}</span>`}
+    ${it.image ? img(it.image, 'news-img') : html`<span class="news-img none">${icon(t ? t.icon : 'newspaper')}</span>`}
     <span class="news-txt"><b>${it.title}</b>
       ${big && it.text ? html`<span class="news-sum">${it.text}</span>` : ''}
       <span class="muted tiny">${it.source}${t ? ` · ${t.name}` : ''}${it.date ? ` · ${ago(it.date)}` : ''}</span></span>
@@ -74,13 +89,13 @@ export function newsCard() {
   const [lead, ...rest] = top;
   return html`<div class="news-wrap">${head}<div class="news-card">
     <a class="news-lead" href="${lead.link}" target="_blank" rel="noopener noreferrer">
-      ${lead.image ? html`<img class="news-lead-img" src="${lead.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : noImg(lead, 'news-lead-img')}
+      ${lead.image ? img(lead.image, 'news-lead-img') : noImg(lead, 'news-lead-img')}
       <span class="news-lead-txt"><span class="lbl">${lead.source}</span>
         <b>${lead.title}</b>${lead.text ? html`<span class="news-sum">${lead.text}</span>` : ''}
         <span class="muted tiny">${lead.date ? ago(lead.date) : ''}</span></span>
     </a>
     <ul class="news-list news-rest">${rest.map((it) => html`<li><a class="news-row" href="${it.link}" target="_blank" rel="noopener noreferrer">
-      ${it.image ? html`<img class="news-img" src="${it.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : noImg(it, 'news-img')}
+      ${it.image ? img(it.image, 'news-img') : noImg(it, 'news-img')}
       <span class="news-txt"><b>${it.title}</b>${it.text ? html`<span class="news-sum">${it.text}</span>` : ''}<span class="muted tiny">${it.source}${it.date ? ` · ${ago(it.date)}` : ''}</span></span>
     </a></li>`)}</ul>
   </div></div>`;

@@ -33,6 +33,60 @@ export function completeReminder(id) {
   });
 }
 
+/* Ticking: the tick draws itself (a short stroke down, then a longer one up), the row slips
+ * away, then the reminder is done. Rows read `completing` so a redraw meanwhile keeps the tick. */
+export const completing = new Set();
+const redraw = () => document.dispatchEvent(new CustomEvent('atlas:redraw'));
+const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function tickReminder(el) {
+  const id = el.dataset.id;
+  const r = store.get('reminders', id);
+  if (!r || completing.has(id)) { if (el) el.checked = true; return; }
+  if (r.status === 'done' || calm()) { completeReminder(id); return; }
+  completing.add(id);
+  el.checked = true;
+  el.closest('li')?.classList.add('is-completing');
+  setTimeout(() => { completing.delete(id); completeReminder(id); redraw(); }, 900);
+}
+/** The round check box of a reminder row. */
+export function remCheck(r) {
+  const on = r.status === 'done' || completing.has(r.id);
+  return html`<label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" ${on ? raw('checked') : ''} aria-label="Done: ${r.title}"><span class="box"></span></label>`;
+}
+export const remRowCls = (r) => (completing.has(r.id) ? 'is-completing' : '');
+
+/* Changing when: click the date, type it like in the top bar ("demain 18h", "vendredi",
+ * "12/01 9:30", "no date"), Enter. */
+export const whenUi = { id: null };
+act('rem-when', (el) => { whenUi.id = whenUi.id === el.dataset.id ? null : el.dataset.id; setTimeout(() => { const i = document.querySelector(`[data-form="rem-when"][data-id="${el.dataset.id}"] input`); if (i) { i.focus(); i.select(); } }, 60); });
+act('form-rem-when', (f, v) => {
+  const id = f.dataset.id; whenUi.id = null;
+  const r = store.get('reminders', id);
+  if (!r) return;
+  if (!v) return;
+  if (/^(no date|sans date|none|aucune?|-)$/i.test(v)) { store.update('reminders', id, { due: null, time: null, allDay: true }); return; }
+  const p = parseCapture(`x ${v}`);
+  if (!p.date && !p.time) { toast('I could not read a date there. Try "demain 18h" or "12/01".'); return; }
+  const due = p.date || r.due || ymd(new Date());
+  store.update('reminders', id, { due, time: p.time || null, allDay: !p.time });
+  toast(`Now ${fmtRelDay(due)}${p.time ? ` ${p.time}` : ''}`, { undo: () => store.update('reminders', id, { due: r.due, time: r.time, allDay: r.allDay }) });
+});
+act('rem-when-cancel', () => { whenUi.id = null; });
+if (typeof document !== 'undefined') {
+  // Leaving the box (or Escape) without Enter keeps the date as it was.
+  const close = () => { if (whenUi.id) { whenUi.id = null; redraw(); } };
+  document.addEventListener('focusout', (e) => { if (e.target.closest && e.target.closest('[data-form="rem-when"]')) setTimeout(() => { if (!document.activeElement?.closest?.('[data-form="rem-when"]')) close(); }, 0); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.closest && e.target.closest('[data-form="rem-when"]')) { e.stopPropagation(); close(); } }, true);
+}
+/** The date of a reminder row: a button that turns into a small box to retype it. */
+export function remWhen(r, td, cls = 'due') {
+  if (whenUi.id === r.id) {
+    return html`<form class="when-edit" data-form="rem-when" data-id="${r.id}"><input name="q" class="input" placeholder="demain 18h" aria-label="When: ${r.title}" autocomplete="off" enterkeyhint="done" value="${r.due ? `${r.due.split('-').reverse().join('/')}${r.time ? ` ${r.time}` : ''}` : ''}"></form>`;
+  }
+  const late = r.status !== 'done' && r.due && r.due < td;
+  return html`<button type="button" class="${cls} when-btn ${late ? 'is-late' : ''}" data-act="rem-when" data-id="${r.id}" title="Change when">${r.due ? `${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}` : icon('calendar')}</button>`;
+}
+
 export function addReminderFromText(text, extra = {}) {
   const p = parseCapture(text);
   if (!p.title) return null;
@@ -74,10 +128,10 @@ export function remindersPanel(ctx, params, query) {
     ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
     <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
       <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
-    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${ui.open === r.id ? 'is-open' : ''}" style="${rc(r)}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
+    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${remRowCls(r)} ${ui.open === r.id ? 'is-open' : ''}" style="${rc(r)}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
       <div class="rem-main">
         <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
-        <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" ${r.status === 'done' ? raw('checked') : ''} aria-label="Done: ${r.title}"><span class="box"></span></label>
+        ${remCheck(r)}
         ${emojiBtn('reminders', r, { size: 'small' })}${field('reminders', r, 'title', { cls: 'grow', label: 'Title' })}
         ${field('reminders', r, 'due', { type: 'date', cls: 'date', label: 'Due date' })}
         ${select('reminders', r, 'priority', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], { label: 'Priority' })}

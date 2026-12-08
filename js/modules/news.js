@@ -48,6 +48,20 @@ export function newsParse(json, topic, sourceName = '') {
   }).filter((it) => it && !isSport(it));
 }
 
+/** The feeds give small thumbnails (BBC 240 px, The Guardian 140 px), blurry once stretched on
+ * a card. The same picture, larger: BBC's 800 px size; The Guardian's public 1000 px copy;
+ * WordPress sites without the "-300x200" size; France 24 at 1024. If the larger one fails to
+ * load, the card falls back to the feed's own picture (views/news.js). */
+export function sharpImage(url) {
+  const u = String(url || '');
+  let m;
+  if ((m = /^https:\/\/ichef\.bbci\.co\.uk\/(ace\/(?:standard|ws))\/\d+\/(.+)$/.exec(u))) return `https://ichef.bbci.co.uk/${m[1]}/800/${m[2]}`;
+  if ((m = /^https:\/\/i\.guim\.co\.uk\/img\/media\/([0-9a-f]+)\/([0-9_]+)\/master\/\d+\.jpg/.exec(u))) return `https://media.guim.co.uk/${m[1]}/${m[2]}/1000.jpg`;
+  if (/^https:\/\/s\.france24\.com\/media\/display\//.test(u)) return u.replace(/\/w:\d+\//, '/w:1024/');
+  if (/\/wp-content\/uploads\//.test(u)) return u.replace(/-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$/i, '$1');
+  return u;
+}
+
 /** Several lists → one, newest first, each story once (the first topic that had it keeps it). */
 export function newsMerge(lists, max = 60) {
   const seen = new Set();

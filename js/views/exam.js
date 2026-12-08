@@ -3,10 +3,10 @@
 // tagged "exam" so the list here shows it; ticking it here ticks the reminder.
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { panelShell, act, toast } from '../modules/ui.js';
+import { panelShell, act, toast, field } from '../modules/ui.js';
 import { fmtRelDay, ymd } from '../modules/dates.js';
 import { fRead, timerHtml } from '../pins/more.js';
-import { addReminderFromText } from './reminders.js';
+import { addReminderFromText, remCheck, remRowCls, remWhen } from './reminders.js';
 
 const ui = { showDone: false };
 act('form-exam-todo', (f, v, input) => {
@@ -21,11 +21,11 @@ act('exam-done', () => { ui.showDone = !ui.showDone; });
 
 const byDue = (a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.time || '99').localeCompare(String(b.time || '99')) || (a.order ?? 0) - (b.order ?? 0);
 function row(r, td) {
-  const late = r.status !== 'done' && r.due && r.due < td;
-  return html`<li class="exam-todo ${r.status === 'done' ? 'is-done' : ''}">
-    <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" ${r.status === 'done' ? raw('checked') : ''} aria-label="Done: ${r.title}"><span class="box"></span></label>
-    <span class="grow">${r.title}</span>
-    ${r.due ? html`<span class="tiny ${late ? 'loss' : 'muted'}">${fmtRelDay(r.due)}${r.time ? ` · ${r.time}` : ''}</span>` : ''}
+  return html`<li class="exam-todo ${r.status === 'done' ? 'is-done' : ''} ${remRowCls(r)}">
+    ${remCheck(r)}
+    ${field('reminders', r, 'title', { cls: 'grow exam-title', label: 'What to do' })}
+    ${remWhen(r, td, 'tiny exam-when')}
+    <button type="button" class="icon-btn small exam-del" data-act="rem-delete" data-id="${r.id}" aria-label="Delete ${r.title}" title="Delete">${icon('x')}</button>
   </li>`;
 }
 
@@ -51,7 +51,7 @@ export function examPanel(ctx) {
     <section class="exam-list block">
       <h4>To do</h4>
       <form data-form="exam-todo" class="exam-add"><input name="q" class="input" placeholder="What to do: revise chapter 3 demain 18h" aria-label="Add something to do" autocomplete="off" enterkeyhint="done"><button class="btn btn-primary">${icon('plus')} Add</button></form>
-      <p class="muted tiny">Goes to Reminders with its date and time.</p>
+      <p class="muted tiny">Goes to Reminders with its date and time. Click a line to change it, its date to move it.</p>
       ${open.length ? html`<ul class="exam-todos">${open.map((r) => row(r, td))}</ul>` : html`<p class="muted small">Nothing left. Type what you have to do above.</p>`}
       ${doneToday.length ? html`<button type="button" class="btn small ghost-btn" data-act="exam-done" aria-expanded="${ui.showDone}">${doneToday.length} done today</button>
         ${ui.showDone ? html`<ul class="exam-todos">${doneToday.map((r) => row(r, td))}</ul>` : ''}` : ''}

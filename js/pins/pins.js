@@ -5,7 +5,8 @@ import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups } from '.
 import { payerLogo } from '../views/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
 import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips } from '../modules/select.js';
-import { ring, sparkline, bars, carousel, act } from '../modules/ui.js';
+import { ring, sparkline, bars, carousel, act, toast } from '../modules/ui.js';
+import * as store from '../modules/store.js';
 import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
 import { newsCard } from '../views/news.js';
@@ -13,7 +14,8 @@ import { MORE_PINS } from './more.js';
 import { LIFE_PINS } from './life.js';
 import { EXTRA_PINS } from './extra.js';
 import { emojiBtn } from '../modules/style.js';
-import { colourPick } from '../modules/ui.js';
+import { colourPick, field } from '../modules/ui.js';
+import { remCheck, remRowCls, remWhen, addReminderFromText } from '../views/reminders.js';
 import { wikiImage, nameHue } from '../modules/wikiimg.js';
 import { weather, weatherKind } from '../modules/weather.js';
 import { worldStats, COUNTRY_STATUSES } from '../modules/world.js';
@@ -166,10 +168,10 @@ export const PINS = [
           <input name="q" class="ghost" placeholder="Add: Call Tom demain 18h" aria-label="New reminder" autocomplete="off">
         </form>
         ${appleLine(ctx)}
-        <ul class="check-list">${list.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}">
-          <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" aria-label="Done: ${r.title}"><span class="box"></span></label>
-          <a href="#/reminders/${r.id}" class="hand-sm" style="${r.color ? `color:${r.color}` : ''}">${r.emoji ? `${r.emoji} ` : ''}${r.title}</a>
-          ${r.due ? html`<span class="due">${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}</span>` : ''}
+        <ul class="check-list">${list.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''} ${remRowCls(r)}">
+          ${remCheck(r)}
+          ${r.emoji ? html`<span aria-hidden="true">${r.emoji}</span>` : ''}${field('reminders', r, 'title', { cls: 'rem-inline', label: 'Reminder', attrs: r.color ? `style="color:${r.color}"` : '' })}
+          ${r.due ? remWhen(r, ctx.td) : ''}
           ${r.priority === 'high' ? html`<span class="prio" title="High priority">!</span>` : ''}
         </li>`)}</ul>
         ${!list.length ? html`<p class="muted small">Nothing to do. Add one above.</p>` : ''}`;
@@ -393,13 +395,89 @@ function portfolioHtml(pf) {
 
 export const NOTE_TINTS = ['light', 'dark'];
 
-/** The wall of notes: your own notes, light or dark, each with pictures if you add some. */
+/* ---------------- Notes (1.8: smart notes) ----------------
+ * A note reads like a small page: its first line is the title, "[ ]" lines are boxes you tick
+ * right on the card (the text changes with them), "- " lines are bullets, #words are tags and
+ * links open. Click the note to write; leave it and it reads again. Pin one to keep it first;
+ * the boxes still to tick go to Reminders in one tap, dates read like the top bar. */
+export const noteUi = { editing: null };
+const TODO = /^\s*(?:[-*•–—]\s*)?\[( |x|X)\]\s?(.*)$/;
+const BULLET = /^\s*(?:[-*•]\s+|[–—]\s*)(.+)$/;
+/** Pure: a note's text → { title, lines: [{ kind: 'todo'|'bullet'|'text'|'gap', text, done, i }], todo, done, tags }. */
+export function noteParse(text) {
+  const all = String(text || '').split('\n');
+  let first = all.findIndex((l) => l.trim());
+  const title = first >= 0 && !TODO.test(all[first]) ? all[first].trim().replace(/^#+\s+/, '') : '';
+  if (!title) first = -1;
+  const lines = []; let todo = 0; let done = 0;
+  all.forEach((l, i) => {
+    if (i <= first) return;
+    let m;
+    if ((m = TODO.exec(l))) { const d = m[1] !== ' '; todo++; if (d) done++; lines.push({ kind: 'todo', text: m[2], done: d, i }); } else if ((m = BULLET.exec(l))) lines.push({ kind: 'bullet', text: m[1], i });
+    else if (!l.trim()) { if (lines.length && lines[lines.length - 1].kind !== 'gap') lines.push({ kind: 'gap', i }); } else lines.push({ kind: 'text', text: l, i });
+  });
+  while (lines.length && lines[lines.length - 1].kind === 'gap') lines.pop();
+  const tags = [...new Set((String(text || '').match(/(^|\s)#[\p{L}\d_-]{2,}/gu) || []).map((t) => t.trim().slice(1).toLowerCase()))];
+  return { title, lines, todo, done, tags };
+}
+/** Pure: ticks or unticks the box on line i. */
+export function noteToggleLine(text, i) {
+  const all = String(text || '').split('\n');
+  const m = TODO.exec(all[i] || '');
+  if (m) all[i] = all[i].replace(/\[( |x|X)\]/, m[1] === ' ' ? '[x]' : '[ ]');
+  return all.join('\n');
+}
+/** Words with their links and #tags. */
+function rich(t) {
+  return String(t).split(/(https?:\/\/[^\s]+|(?:^|(?<=\s))#[\p{L}\d_-]{2,})/u).filter(Boolean).map((p) => {
+    if (/^https?:\/\//.test(p)) { let label = p; try { const u = new URL(p); label = (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, ''); } catch { /* as typed */ } return html`<a href="${p}" target="_blank" rel="noopener noreferrer" class="note-link">${label.length > 34 ? `${label.slice(0, 33)}…` : label}</a>`; }
+    if (/^#/.test(p)) return html`<span class="note-tag">${p}</span>`;
+    return p;
+  });
+}
+const byPinned = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+act('note-edit', (el, e) => {
+  if (e && e.target.closest && e.target.closest('a, input')) return;
+  noteUi.editing = el.dataset.id;
+  setTimeout(() => {
+    const t = document.querySelector(`[data-edit="notes:${el.dataset.id}:text"]`);
+    if (t) { t.focus({ preventScroll: true }); const n = t.value.length; t.setSelectionRange(n, n); }
+  }, 60);
+});
+act('note-check', (el) => {
+  const n = alive(store.getDoc().notes).find((x) => x.id === el.dataset.id);
+  if (n) store.update('notes', n.id, { text: noteToggleLine(n.text, +el.dataset.value) });
+});
+act('note-pin', (el) => {
+  const n = alive(store.getDoc().notes).find((x) => x.id === el.dataset.id);
+  if (n) store.update('notes', n.id, { pinned: !n.pinned });
+});
+act('note-to-reminders', (el) => {
+  const n = alive(store.getDoc().notes).find((x) => x.id === el.dataset.id);
+  if (!n) return;
+  const open = noteParse(n.text).lines.filter((l) => l.kind === 'todo' && !l.done && l.text.trim());
+  const made = open.map((l) => addReminderFromText(l.text.replace(/(^|\s)#[\p{L}\d_-]+/gu, ' ').trim(), { tags: ['note'] })).filter(Boolean);
+  toast(`${made.length} reminder${made.length === 1 ? '' : 's'} added from this note`, { undo: () => made.forEach((r) => store.purge('reminders', r.id)) });
+});
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.note-read')) { e.preventDefault(); e.target.click(); } });
+  // Leaving a note: it reads again (after its text is saved by the change event).
+  document.addEventListener('focusout', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLTextAreaElement) || !t.matches('textarea.note-text')) return;
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement.closest && document.activeElement.closest(`[data-note="${t.dataset.edit.split(':')[1]}"]`)) return;
+      if (noteUi.editing === t.dataset.edit.split(':')[1]) { noteUi.editing = null; document.dispatchEvent(new CustomEvent('atlas:redraw')); }
+    }, 0);
+  });
+}
+
 PINS.push({
   id: 'notes', title: 'Notes', icon: 'sticky-note', href: '#/notes',
   tools: () => html`<button type="button" class="icon-btn small" data-act="new-note" aria-label="New note">${icon('plus')}</button>`,
   body(ctx) {
-    const notes = alive(ctx.doc.notes).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    if (!notes.length) return html`<div class="pin-empty"><p class="muted">Your wall is empty.</p><button type="button" class="btn small" data-act="new-note">${icon('plus')} New note</button></div>`;
+    const notes = alive(ctx.doc.notes).slice().sort(byPinned);
+    if (!notes.length) return html`<div class="pin-empty"><p class="muted">Your wall is empty.</p><p class="muted tiny">First line = title · [ ] a box to tick · #tag · links open</p><button type="button" class="btn small" data-act="new-note">${icon('plus')} New note</button></div>`;
     return html`<div class="note-wall">${notes.map((n) => noteCard(n, ctx))}
       <button type="button" class="note-new" data-act="new-note">${icon('plus')}<span>New note</span></button></div>`;
   },
@@ -407,14 +485,29 @@ PINS.push({
 
 export function noteCard(n, ctx, { page = false } = {}) {
   const pics = alive(ctx.doc.images).filter((i) => i.entity === 'note' && i.entityId === n.id);
-  return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''} ${n.color ? 'has-colour' : ''}" data-note="${n.id}" style="${/^#[0-9a-f]{6}$/i.test(n.color || '') ? `--nc:${n.color}` : ''}">
+  const p = noteParse(n.text);
+  const writing = noteUi.editing === n.id || !String(n.text || '').trim();
+  const openTodos = p.todo - p.done;
+  return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''} ${n.color ? 'has-colour' : ''} ${n.pinned ? 'is-pinned' : ''} ${writing ? 'is-writing' : ''}" data-note="${n.id}" style="${/^#[0-9a-f]{6}$/i.test(n.color || '') ? `--nc:${n.color}` : ''}">
+    ${n.pinned ? html`<span class="note-pinmark" title="Pinned">${icon('star')}</span>` : ''}
     ${n.emoji ? html`<span class="note-emoji" aria-hidden="true">${n.emoji}</span>` : ''}
     ${pics.length ? html`<div class="note-pics n${Math.min(pics.length, 3)}">${pics.slice(0, 4).map((i) => {
       const t = ctx.thumb(i.id);
       return html`<span class="note-pic" style="${t ? `background-image:url('${t}')` : ''}"><button type="button" class="note-pic-x" data-act="note-pic-remove" data-id="${i.id}" aria-label="Remove picture">${icon('x')}</button></span>`;
     })}</div>` : ''}
-    <textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Write anything…" rows="${Math.min(page ? 18 : 10, Math.max(2, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>
+    ${writing ? html`<textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Title on the first line&#10;[ ] a box to tick&#10;- a point · #tag · a link" rows="${Math.min(page ? 18 : 10, Math.max(3, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>`
+      : html`<div class="note-read" data-act="note-edit" data-id="${n.id}" role="button" tabindex="0" aria-label="Edit this note">
+        ${p.title ? html`<h5 class="note-title">${rich(p.title)}</h5>` : ''}
+        ${p.todo ? html`<div class="note-progress" title="${p.done} of ${p.todo} done"><i style="width:${Math.round((p.done / p.todo) * 100)}%"></i></div>` : ''}
+        ${p.lines.map((l) => l.kind === 'gap' ? html`<span class="note-gap"></span>`
+          : l.kind === 'todo' ? html`<span class="note-todo ${l.done ? 'done' : ''}"><span class="check"><input type="checkbox" data-act="note-check" data-id="${n.id}" data-value="${l.i}" ${l.done ? raw('checked') : ''} aria-label="${l.text}"><span class="box"></span></span><span>${rich(l.text)}</span></span>`
+          : l.kind === 'bullet' ? html`<span class="note-bullet">${rich(l.text)}</span>`
+          : html`<span class="note-line">${rich(l.text)}</span>`)}
+      </div>`}
     <div class="note-tools">
+      ${p.todo ? html`<span class="note-count muted tiny">${p.done}/${p.todo}</span>` : ''}
+      ${openTodos ? html`<button type="button" class="link-btn" data-act="note-to-reminders" data-id="${n.id}" aria-label="Send the boxes to tick to Reminders" title="Send the ${openTodos} box${openTodos === 1 ? '' : 'es'} to tick to Reminders">${icon('bell')}</button>` : ''}
+      <button type="button" class="link-btn" data-act="note-pin" data-id="${n.id}" aria-pressed="${!!n.pinned}" aria-label="${n.pinned ? 'Unpin' : 'Pin first'}" title="${n.pinned ? 'Unpin' : 'Keep it first'}">${icon('star')}</button>
       ${emojiBtn('notes', n, { size: 'small' })}
       ${page ? colourPick(n.color || '#FFD43B', { act: 'rec-colour', label: 'Note colour', data: { coll: 'notes', id: n.id } }) : ''}
       <button type="button" class="link-btn" data-act="note-pic" data-id="${n.id}" aria-label="Add a picture" title="Add a picture">${icon('image')}</button>

@@ -7,6 +7,7 @@ import './dates.test.js';
 import './logic.test.js';
 import './v16.test.js';
 import './v17.test.js';
+import './v18.test.js';
 
 const results = await runAll();
 const failed = results.filter((r) => !r.ok);

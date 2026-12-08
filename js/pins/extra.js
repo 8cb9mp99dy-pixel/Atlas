@@ -105,12 +105,73 @@ export const QUOTES = [
   ['Believe you can and you\'re halfway there.', 'Theodore Roosevelt'],
   ['A goal without a plan is just a wish.', 'Antoine de Saint-Exupéry (attributed)'],
 ];
-/** The same quote all day on every device; "another" moves on (this device only). */
+QUOTES.push(
+  ['Nothing will work unless you do.', 'Maya Angelou'],
+  ['If you are going through hell, keep going.', 'Winston Churchill (attributed)'],
+  ['Success is the sum of small efforts, repeated day in and day out.', 'Robert Collier'],
+  ['The expert in anything was once a beginner.', 'Helen Hayes'],
+  ['Don\'t watch the clock; do what it does. Keep going.', 'Sam Levenson'],
+  ['Hard choices, easy life. Easy choices, hard life.', 'Jerzy Gregorek'],
+  ['You do not rise to the level of your goals. You fall to the level of your systems.', 'James Clear'],
+  ['What you do every day matters more than what you do once in a while.', 'Gretchen Rubin'],
+  ['Focus on being productive instead of busy.', 'Tim Ferriss'],
+  ['The successful warrior is the average man, with laser-like focus.', 'Bruce Lee'],
+  ['Amateurs sit and wait for inspiration, the rest of us just get up and go to work.', 'Stephen King'],
+  ['Don\'t count the days, make the days count.', 'Muhammad Ali'],
+  ['Action is the foundational key to all success.', 'Pablo Picasso'],
+  ['An investment in knowledge pays the best interest.', 'Benjamin Franklin'],
+  ['The more that you read, the more things you will know.', 'Dr. Seuss'],
+  ['Learning never exhausts the mind.', 'Leonardo da Vinci'],
+  ['Education is the most powerful weapon which you can use to change the world.', 'Nelson Mandela'],
+  ['I have not failed. I\'ve just found 10,000 ways that won\'t work.', 'Thomas Edison'],
+  ['Fall seven times, stand up eight.', 'Japanese proverb'],
+  ['A year from now you may wish you had started today.', 'Karen Lamb'],
+  ['The future depends on what you do today.', 'Mahatma Gandhi'],
+  ['Be the change that you wish to see in the world.', 'Mahatma Gandhi'],
+  ['Life is really simple, but we insist on making it complicated.', 'Confucius'],
+  ['Wherever you go, go with all your heart.', 'Confucius'],
+  ['To live is the rarest thing in the world. Most people exist, that is all.', 'Oscar Wilde'],
+  ['Be yourself; everyone else is already taken.', 'Oscar Wilde'],
+  ['Travel far enough, you meet yourself.', 'David Mitchell'],
+  ['Adventure is worthwhile in itself.', 'Amelia Earhart'],
+  ['The best way to predict the future is to create it.', 'Peter Drucker'],
+  ['Price is what you pay. Value is what you get.', 'Warren Buffett'],
+  ['Beware of little expenses; a small leak will sink a great ship.', 'Benjamin Franklin'],
+  ['Wealth consists not in having great possessions, but in having few wants.', 'Epictetus'],
+  ['We suffer more often in imagination than in reality.', 'Seneca'],
+  ['Begin at once to live, and count each separate day as a separate life.', 'Seneca'],
+  ['Dwell on the beauty of life. Watch the stars, and see yourself running with them.', 'Marcus Aurelius'],
+  ['The happiness of your life depends upon the quality of your thoughts.', 'Marcus Aurelius'],
+  ['Patience is bitter, but its fruit is sweet.', 'Jean-Jacques Rousseau'],
+  ['Le travail éloigne de nous trois grands maux : l\'ennui, le vice et le besoin.', 'Voltaire'],
+  ['Ce n\'est pas parce que les choses sont difficiles que nous n\'osons pas, c\'est parce que nous n\'osons pas qu\'elles sont difficiles.', 'Sénèque'],
+  ['La vie, ce n\'est pas d\'attendre que l\'orage passe, c\'est d\'apprendre à danser sous la pluie.', 'Sénèque (attribué)'],
+  ['Le succès, c\'est d\'aller d\'échec en échec sans perdre son enthousiasme.', 'Winston Churchill (attribué)'],
+  ['Petit à petit, l\'oiseau fait son nid.', 'Proverbe'],
+  ['Rien ne sert de courir ; il faut partir à point.', 'Jean de La Fontaine'],
+  ['Patience et longueur de temps font plus que force ni que rage.', 'Jean de La Fontaine'],
+  ['Vouloir, c\'est pouvoir.', 'Proverbe'],
+  ['L\'avenir appartient à ceux qui se lèvent tôt.', 'Proverbe'],
+  ['Le doute est le commencement de la sagesse.', 'Aristote'],
+  ['Deviens qui tu es.', 'Friedrich Nietzsche (d\'après Pindare)'],
+  ['Exige beaucoup de toi-même et attends peu des autres.', 'Confucius'],
+  ['Un voyage de mille lieues commence toujours par un premier pas.', 'Lao Tseu'],
+);
+/** Pure: the quote of a day. Every day moves to the next one in a fixed shuffled order, so it
+ * changes each day, at midnight, the same on every device, and none comes back before the
+ * whole list has been shown. "Another" moves on for today only (this device). */
 export function quoteOfDay(td, offset = 0) {
-  let h = 0;
-  for (const ch of td) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return QUOTES[(h + offset) % QUOTES.length];
+  const n = QUOTES.length;
+  const day = Math.floor(Date.UTC(+td.slice(0, 4), +td.slice(5, 7) - 1, +td.slice(8, 10)) / 86400000);
+  return QUOTES[QUOTE_ORDER[(((day + offset) % n) + n) % n]];
 }
+// A fixed shuffle (seeded), the same everywhere.
+const QUOTE_ORDER = (() => {
+  const a = QUOTES.map((_, i) => i); let seed = 20261208;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+})();
 const qKey = 'atlas-quote';
 const qOffset = (td) => { try { const s = JSON.parse(localStorage.getItem(qKey)) || {}; return s.day === td ? s.n || 0 : 0; } catch { return 0; } };
 act('quote-next', (el) => { const td = el.dataset.day; try { localStorage.setItem(qKey, JSON.stringify({ day: td, n: qOffset(td) + 1 })); } catch { /* full */ } });
