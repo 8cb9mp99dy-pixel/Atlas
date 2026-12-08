@@ -4,6 +4,7 @@ import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { emojiBtn, rc } from '../modules/style.js';
 import { reminderBuckets } from '../modules/select.js';
+import { appleReminders } from '../modules/applerem.js';
 import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
 
@@ -13,13 +14,20 @@ const ui = { view: 'today', tag: '', open: null };
 export function completeReminder(id) {
   const r = store.get('reminders', id);
   if (!r) return;
-  if (r.status === 'done') { store.update('reminders', id, { status: 'open', completedAt: null }); return; }
-  store.update('reminders', id, { status: 'done', completedAt: new Date().toISOString() });
+  if (r.status === 'done') {
+    // Un-ticking a repeating one takes back the next copy it made, if you haven't touched it.
+    const nx = r.nextId && store.get('reminders', r.nextId);
+    if (nx && nx.status !== 'done' && nx.updatedAt === nx.createdAt) store.purge('reminders', nx.id);
+    store.update('reminders', id, { status: 'open', completedAt: null, nextId: null });
+    return;
+  }
   let next = null;
   if (r.recurrence && r.recurrence.freq && r.recurrence.freq !== 'none' && r.due) {
-    const { id: _i, createdAt, updatedAt, completedAt, status, ...rest } = r;
-    next = store.add('reminders', { ...rest, status: 'open', completedAt: null, due: nextOccurrence(r.due, r.recurrence) });
+    const { id: _i, createdAt, updatedAt, completedAt, status, nextId, ...rest } = r;
+    const recurrence = { ...r.recurrence, day: r.recurrence.day || +r.due.slice(8, 10) };
+    next = store.add('reminders', { ...rest, recurrence, status: 'open', completedAt: null, due: nextOccurrence(r.due, recurrence) });
   }
+  store.update('reminders', id, { status: 'done', completedAt: new Date().toISOString(), nextId: next ? next.id : null });
   toast(`Done: ${r.title}${next ? ` · next on ${fmtRelDay(next.due)}` : ''}`, {
     undo: () => { store.update('reminders', id, { status: 'open', completedAt: null }); if (next) store.purge('reminders', next.id); },
   });
@@ -60,7 +68,7 @@ export function remindersPanel(ctx, params, query) {
   let rows = b[ui.view] || [];
   if (ui.tag) rows = rows.filter((r) => (r.tags || []).includes(ui.tag));
   const projects = store.list('projects'); const goals = store.list('goals');
-  const body = html`
+  let body = html`
     <div class="tabs" role="tablist">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" class="tab-btn ${ui.view === k ? 'on' : ''}" aria-selected="${ui.view === k}" data-act="rem-view" data-value="${k}">
       ${t} <span class="count">${b[k].length}</span></button>`)}</div>
     ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
@@ -89,5 +97,10 @@ export function remindersPanel(ctx, params, query) {
         <label class="full">Notes ${textarea('reminders', r, 'notes', { placeholder: 'Notes', rows: 2 })}</label>
       </div>` : ''}
     </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
+  const apple = ctx.src('apple');
+  const ar = apple.status === 'ok' ? appleReminders(apple.payload) : [];
+  const appleBlock = ar.length ? html`<section class="block apple-rem"><div class="block-head"><h4>${icon('list-checks')} From Apple Reminders <span class="muted">${ar.length}</span></h4><span class="muted tiny">tick them in the Reminders app</span></div>
+    <ul class="apple-list">${ar.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}"><span class="apple-dot" aria-hidden="true"></span><span class="grow">${r.title}${r.list ? html` <span class="muted tiny">· ${r.list}</span>` : ''}</span>${r.due ? html`<span class="due tiny">${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}</span>` : ''}</li>`)}</ul></section>` : '';
+  body = html`${body}${appleBlock}`;
   return panelShell({ title: 'Reminders', sub: `${b.today.length} today · ${b.overdue.length} overdue · ${b.upcoming.length} upcoming`, body });
 }

@@ -18,6 +18,17 @@ import { wikiImage, nameHue } from '../modules/wikiimg.js';
 import { weather, weatherKind } from '../modules/weather.js';
 import { worldStats, COUNTRY_STATUSES } from '../modules/world.js';
 import { countryRows, countryColours } from '../views/world.js';
+import { appleReminders } from '../modules/applerem.js';
+
+/** Under the Reminders card: what the Apple Reminders Shortcut sent (read-only here). */
+function appleLine(ctx) {
+  const a = ctx.src('apple');
+  if (a.status !== 'ok') return '';
+  const rows = appleReminders(a.payload);
+  if (!rows.length) return '';
+  const due = rows.filter((r) => r.due && r.due <= ctx.td);
+  return html`<a class="apple-line" href="#/reminders">${icon('list-checks')}<span>${rows.length} in Apple Reminders${due.length ? html` · <b>${due.length} due</b>` : ''}</span>${rows[0] ? html`<span class="muted tiny grow-cut">${rows[0].title}</span>` : ''}</a>`;
+}
 
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
@@ -154,6 +165,7 @@ export const PINS = [
         <form class="quick-add" data-form="quick-reminder">
           <input name="q" class="ghost" placeholder="Add: Call Tom demain 18h" aria-label="New reminder" autocomplete="off">
         </form>
+        ${appleLine(ctx)}
         <ul class="check-list">${list.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}">
           <label class="check"><input type="checkbox" data-act="toggle-reminder" data-id="${r.id}" aria-label="Done: ${r.title}"><span class="box"></span></label>
           <a href="#/reminders/${r.id}" class="hand-sm" style="${r.color ? `color:${r.color}` : ''}">${r.emoji ? `${r.emoji} ` : ''}${r.title}</a>

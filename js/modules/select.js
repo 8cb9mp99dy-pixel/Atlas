@@ -92,16 +92,21 @@ export function datedItems(doc, ext = []) {
 /* ---- Repeating events (Apple Calendar's Repeat): every day, week, 2 weeks, month, year ---- */
 export const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 /** Each time an event happens: [{ start, end, first }], at most 3 years ahead (or until its end). Pure. */
-export function occurrences(e, { years = 3, max = 800 } = {}) {
+export function occurrences(e, { years = 3, max = 800, now = new Date() } = {}) {
   const freq = e.repeat && e.repeat.freq;
   const end0 = e.end || e.start;
   if (!e.start || !freq || freq === 'none') return [{ start: e.start, end: end0, first: true }];
   const span = daysBetween(parseYmd(e.start), parseYmd(end0));
   const s0 = parseYmd(e.start);
-  const limit = e.repeat.until || ymd(new Date(s0.getFullYear() + years, s0.getMonth(), s0.getDate()));
+  // From about a year before today to `years` after today (an old birthday still shows this year).
+  const limit = e.repeat.until || ymd(new Date(now.getFullYear() + years, now.getMonth(), now.getDate()));
+  const back = parseYmd(ymd(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate())));
+  const gap = Math.max(0, daysBetween(s0, back));
+  const i0 = !gap ? 0 : freq === 'daily' || freq === 'weekdays' ? gap : freq === 'weekly' ? Math.floor(gap / 7) : freq === 'biweekly' ? Math.floor(gap / 14)
+    : freq === 'monthly' ? Math.max(0, (back.getFullYear() - s0.getFullYear()) * 12 + back.getMonth() - s0.getMonth() - 1) : freq === 'yearly' ? Math.max(0, back.getFullYear() - s0.getFullYear() - 1) : 0;
   const skip = new Set(e.repeat.skip || []);
   const out = [];
-  for (let i = 0; out.length < max && i < 5000; i++) {
+  for (let i = i0; out.length < max && i < i0 + 5000; i++) {
     let d;
     if (freq === 'daily' || freq === 'weekdays') d = addDays(s0, i);
     else if (freq === 'weekly') d = addDays(s0, i * 7);

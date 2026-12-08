@@ -11,6 +11,7 @@ export const SOURCES = [
   { id: 'racine', name: 'Racine', what: 'people to follow up, birthdays' },
   { id: 'hybrid', name: 'Hybrid', what: 'training this week' },
   { id: 'calendars', name: 'Calendars', what: 'Apple Calendar and other calendars you link' },
+  { id: 'apple', name: 'Apple Reminders', what: 'your open reminders, sent by a Shortcut' },
 ];
 
 let cache = read();

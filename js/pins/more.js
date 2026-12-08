@@ -3,7 +3,7 @@
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { act, toast, removeWithUndo } from '../modules/ui.js';
-import { fmtDay, MONTH_SHORT } from '../modules/dates.js';
+import { fmtDay, MONTH_SHORT, localDay } from '../modules/dates.js';
 import { weather, refreshWeather, weatherKind } from '../modules/weather.js';
 import { habitStreak, weekDays, daysUntil } from '../modules/habits.js';
 import { searchPlaces, reverse } from '../modules/map.js';
@@ -101,7 +101,7 @@ export const HABITS_PIN = {
 // Several timers can run at once. Each one: { id, label, mode, length, endsAt, pausedLeft }.
 // Time can be added or taken off while it runs; a soft chime plays when one ends.
 const FKEY = 'atlas-focus';
-function fRead() {
+export function fRead() {
   let s; try { s = JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { s = {}; }
   if (!Array.isArray(s.timers)) { // the single timer of 1.4
     const t = s.endsAt || s.pausedLeft ? [{ id: 'f1', label: s.mode === 'break' ? 'Break' : 'Focus', mode: s.mode || 'focus', length: s.length || 0, endsAt: s.endsAt || 0, pausedLeft: s.pausedLeft || 0 }] : [];
@@ -223,14 +223,12 @@ setInterval(() => {
   }
   for (const t of s.timers) {
     if (!t.endsAt) continue;
-    const el = document.querySelector(`[data-focus-clock="${t.id}"]`);
-    if (el) el.textContent = mmss(fLeft(t));
-    const ring = document.querySelector(`[data-focus-ring="${t.id}"]`);
-    if (ring) ring.style.strokeDashoffset = String(ring.dataset.c * (1 - fLeft(t) / (t.length || 1)));
+    for (const el of document.querySelectorAll(`[data-focus-clock="${t.id}"]`)) el.textContent = mmss(fLeft(t));
+    for (const ring of document.querySelectorAll(`[data-focus-ring="${t.id}"]`)) ring.style.strokeDashoffset = String(ring.dataset.c * (1 - fLeft(t) / (t.length || 1)));
   }
 }, 1000);
 
-function timerHtml(t) {
+export function timerHtml(t) {
   const left = fLeft(t); const running = !!t.endsAt;
   const r = 46; const c = 2 * Math.PI * r;
   const p = left / (t.length || 1);
@@ -256,7 +254,7 @@ export const FOCUS_PIN = {
   tools: () => html`<button type="button" class="icon-btn small" data-act="focus-test-sound" aria-label="Play the end sound" title="Play the end sound">${icon('bell')}</button>`,
   body(ctx) {
     const s = fRead();
-    const today = (s.log || []).filter((l) => l.mode === 'focus' && l.at.slice(0, 10) === ctx.td);
+    const today = (s.log || []).filter((l) => l.mode === 'focus' && localDay(l.at) === ctx.td);
     const minutes = today.reduce((a, l) => a + l.min, 0);
     return html`<div class="focus">
       ${s.timers.length ? html`<ul class="ftimers">${s.timers.map(timerHtml)}</ul>` : ''}
@@ -289,7 +287,7 @@ export const COUNTDOWNS_PIN = {
   body(ctx) {
     const own = alive(ctx.doc.countdowns).map((c) => ({ ...c, mine: true }));
     const exams = alive(ctx.doc.blocked).filter((b) => (b.end || b.start) >= ctx.td).map((b) => ({ id: b.id, title: b.label, date: b.start, href: `#/calendar/${b.start}` }));
-    const rows = [...own, ...exams].map((r) => ({ ...r, days: daysUntil(r.date, ctx.td) })).filter((r) => r.days >= 0 || r.mine).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+    const rows = [...own, ...exams].map((r) => ({ ...r, days: daysUntil(r.date, ctx.td) })).filter((r) => r.date && (r.days >= 0 || r.mine)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
     return html`<form data-form="countdown-add" class="cd-add"><input name="q" class="input" placeholder="What?" aria-label="Countdown name" autocomplete="off"><input name="date" type="date" class="input" aria-label="Date"><button class="icon-btn small" aria-label="Add countdown">${icon('plus')}</button></form>
       <ul class="cd-list">${rows.map((r) => html`<li><a class="cd-row" href="${r.href || `#/calendar/${r.date}`}">
         <b class="num cd-n" style="${r.color ? `color:${r.color}` : ''}">${r.days < 0 ? '✓' : r.days}</b><span class="grow"><b>${r.emoji ? `${r.emoji} ` : ''}${r.title}</b><span class="muted tiny">${r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : r.days < 0 ? 'passed' : 'days'} · ${+r.date.slice(8)} ${MONTH_SHORT[+r.date.slice(5, 7) - 1]} ${r.date.slice(0, 4)}</span></span></a>

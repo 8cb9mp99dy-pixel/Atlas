@@ -6,7 +6,7 @@ import * as store from '../modules/store.js';
 import { panelShell, field, textarea, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
 import { emojiBtn, styleTools, emo, rc } from '../modules/style.js';
 import { habitStreak, habitRate, lastDays, weekDays, daysUntil } from '../modules/habits.js';
-import { fmtDay, fmtDate, MONTH_SHORT, ymd, addDays, parseYmd } from '../modules/dates.js';
+import { fmtDay, fmtDate, MONTH_SHORT, ymd, addDays, parseYmd, localDay } from '../modules/dates.js';
 import { fmtMoney } from '../modules/money.js';
 import { FOCUS_PIN, focusLog } from '../pins/more.js';
 import { noteCard } from '../pins/pins.js';
@@ -54,7 +54,7 @@ export function habitsPanel(ctx) {
 export function focusPanel(ctx) {
   const log = focusLog();
   const week = weekDays(ctx.td);
-  const per = week.map((d) => ({ d, min: log.filter((l) => l.mode === 'focus' && l.at.slice(0, 10) === d).reduce((a, l) => a + l.min, 0) }));
+  const per = week.map((d) => ({ d, min: log.filter((l) => l.mode === 'focus' && localDay(l.at) === d).reduce((a, l) => a + l.min, 0) }));
   const max = Math.max(25, ...per.map((x) => x.min));
   const byLabel = {};
   for (const l of log.filter((x) => x.mode === 'focus')) byLabel[l.label || 'Focus'] = (byLabel[l.label || 'Focus'] || 0) + l.min;
@@ -73,7 +73,7 @@ export function focusPanel(ctx) {
 /* ---------------- Countdowns ---------------- */
 act('countdown-new', () => { const c = store.add('countdowns', { title: 'New countdown', date: ymd(addDays(new Date(), 30)) }); requestAnimationFrame(() => { const el = document.querySelector(`[data-edit="countdowns:${c.id}:title"]`); el?.focus(); el?.select(); }); });
 export function countdownsPanel(ctx) {
-  const list = alive(ctx.doc.countdowns).map((c) => ({ ...c, days: daysUntil(c.date, ctx.td) })).sort((a, b) => (a.days < 0) - (b.days < 0) || a.date.localeCompare(b.date));
+  const list = alive(ctx.doc.countdowns).map((c) => ({ ...c, days: daysUntil(c.date, ctx.td) })).sort((a, b) => (a.days < 0) - (b.days < 0) || String(a.date || '9999').localeCompare(String(b.date || '9999')));
   const exams = alive(ctx.doc.blocked).filter((b) => (b.end || b.start) >= ctx.td);
   const body = html`
     <div class="row-between"><p class="muted small">Holidays, a trip, a deadline. Change the name, the date, the emoji and the colour.</p><button type="button" class="btn btn-primary" data-act="countdown-new">${icon('plus')} New countdown</button></div>
@@ -156,15 +156,15 @@ const mondayOf = (d) => weekDays(d)[0];
 export function weekSummary(doc, mon, { log = [], trackrMonth = null } = {}) {
   const days = Array.from({ length: 7 }, (_, i) => ymd(addDays(parseYmd(mon), i)));
   const inWeek = (d) => d && d >= days[0] && d <= days[6];
-  const done = alive(doc.reminders).filter((r) => r.status === 'done' && inWeek(String(r.completedAt || '').slice(0, 10)));
+  const done = alive(doc.reminders).filter((r) => r.status === 'done' && inWeek(localDay(r.completedAt)));
   const events = alive(doc.events).filter((e) => inWeek(e.start) || (e.start < days[0] && (e.end || e.start) >= days[0]));
   const habits = alive(doc.habits).map((h) => ({ h, n: days.filter((d) => h.done?.[d]).length }));
-  const journal = alive(doc.journal).filter((j) => inWeek(j.date)).sort((a, b) => a.date.localeCompare(b.date));
+  const journal = alive(doc.journal).filter((j) => inWeek(j.date)).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
   const moods = journal.filter((j) => j.mood).map((j) => j.mood);
   const well = alive(doc.wellness).filter((w) => inWeek(w.date));
-  const focus = log.filter((l) => l.mode === 'focus' && inWeek(l.at.slice(0, 10))).reduce((a, l) => a + l.min, 0);
-  const goalsDone = alive(doc.goals).filter((g) => g.status === 'done' && inWeek(String(g.doneAt || '').slice(0, 10)));
-  const msDone = alive(doc.milestones).filter((m) => m.done && inWeek(String(m.doneAt || '').slice(0, 10)));
+  const focus = log.filter((l) => l.mode === 'focus' && inWeek(localDay(l.at))).reduce((a, l) => a + l.min, 0);
+  const goalsDone = alive(doc.goals).filter((g) => g.status === 'done' && inWeek(localDay(g.doneAt)));
+  const msDone = alive(doc.milestones).filter((m) => m.done && inWeek(localDay(m.doneAt)));
   return { days, done, events, habits, journal, mood: avg(moods), water: avg(well.filter((w) => w.water != null).map((w) => w.water)), sleep: avg(well.filter((w) => w.sleep != null).map((w) => w.sleep)), focus, goalsDone, msDone, spent: trackrMonth ? trackrMonth.out : null };
 }
 const MOOD_NAMES = ['', 'Bad', 'Meh', 'Okay', 'Good', 'Great'];
@@ -205,5 +205,5 @@ export function reviewPanel(ctx) {
     </section>`;
   return panelShell({ title: 'Week in review', sub: 'What you did, spent, ticked and felt', body, wide: true });
 }
-act('review-start', (el) => { store.add('reviews', { week: el.dataset.value, best: '', change: '', next: '', text: '' }); });
+act('review-start', (el) => { store.addFixed('reviews', `review-${el.dataset.value}`, { week: el.dataset.value, best: '', change: '', next: '', text: '' }); });
 export { styleTools, toast, removeWithUndo, MONTH_SHORT };

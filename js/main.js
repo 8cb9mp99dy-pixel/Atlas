@@ -9,7 +9,7 @@ import { applyTheme, watchSystemTheme, getThemePref, setThemePref } from './modu
 import { startSync, onState, state as syncState, takePairingFromHash, syncNow } from './modules/sync.js';
 import { onSources, source, refreshSources } from './modules/sources.js';
 import { onImages, thumbUrl, retryUploads, pickImages, addImage } from './modules/images.js';
-import { setHidden } from './modules/money.js';
+import { setHidden, parseAmount, fmtMoney, azertyDigits, incomeAmountPatch } from './modules/money.js';
 import { ymd, parseCapture } from './modules/dates.js';
 const today = () => ymd(new Date());
 import { actions, act, applyEdit, toast, removeWithUndo } from './modules/ui.js';
@@ -21,6 +21,7 @@ import { countryRows, countryColours } from './views/world.js';
 import { seed } from './modules/seed.js';
 import { completeReminder, addReminderFromText, remindersPanel } from './views/reminders.js';
 import { moneyPanel, incomePanel } from './views/money.js';
+import { examPanel } from './views/exam.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
@@ -191,6 +192,7 @@ const PANELS = {
   notes: (c) => notesPanel(c),
   wellness: (c) => wellnessPanel(c),
   review: (c) => reviewPanel(c),
+  exam: (c) => examPanel(c),
 };
 let panelKey = null;
 function renderPanel(c) {
@@ -228,16 +230,24 @@ const CAPTURE_TYPES = [['reminder', 'Reminder', 'bell'], ['event', 'Event', 'cal
 const PLACEHOLDER = { reminder: 'Add a reminder: call Tom tomorrow 6pm', event: 'Add an event: dinner with Sam friday 20:00', note: 'Write a note for the board', goal: 'Name a goal', project: 'Name a project', place: 'Search a place to visit', income: 'Expected income: client 1200' };
 const topUi = { type: 'reminder' };
 function greeting(h) { return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+const greetIcon = (h) => (h < 5 || h >= 21 ? 'moon' : h < 9 ? 'cloud-sun' : h < 18 ? 'sun' : 'sparkles');
+function isoWeek(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); }
+const LONG_DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LONG_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SYNC_LABEL = { idle: 'Not synced yet', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline: saved on this device', error: 'Sync problem' };
 function renderTop(c) {
   const hidden = c.settings.hideAmounts;
-  const markup = String(html`<div class="brand"><img src="assets/icons/icon-48.png" alt="" width="28" height="28"><b>Atlas</b><span class="hello">${greeting(c.now.getHours())}</span></div>
+  const h = c.now.getHours();
+  const markup = String(html`<a class="brand" href="#/" aria-label="Atlas, home"><img src="assets/icons/icon-48.png" alt="" width="34" height="34">
+      <span class="brand-txt"><span class="hello"><span class="hello-ico" data-tod="${greetIcon(h)}">${icon(greetIcon(h))}</span>${greeting(h)}</span>
+      <span class="brand-sub"><b>Atlas</b><span class="sep">·</span>${LONG_DAY[c.now.getDay()]} ${c.now.getDate()} ${LONG_MONTH[c.now.getMonth()]}<span class="sep">·</span>week ${isoWeek(c.now)}</span></span></a>
     <form class="capture" data-form="capture" role="search" aria-label="Quick add">
       <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
       <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
     </form>
     <div class="top-actions">
       <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
+      <a class="exam-btn" href="#/exam" title="Exam mode: a timer and your to-do, nothing else (G E)" aria-label="Exam mode">${icon('graduation-cap')}<span>Exam</span></a>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
@@ -328,7 +338,7 @@ function newNote(text = '') {
   return n;
 }
 const dmy = (d) => d.split('-').reverse().join('/');
-const addHour = (t) => { const [h, m] = t.split(':').map(Number); return `${String(Math.min(23, h + 1)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
+const addHour = (t) => { const [h, m] = t.split(':').map(Number); return h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 function capture(type, text) {
   const q = String(text || '').trim();
   if (!q && type !== 'note') return;
@@ -348,12 +358,14 @@ function capture(type, text) {
     toast(`Added to learning: ${l.title}`, { undo: () => store.purge('learning', l.id) });
   }
   else if (type === 'income') {
-    const amount = /(\d[\d.,]*)/.exec(q);
-    const src = q.replace(/€?\s*\d[\d.,]*\s*€?/, ' ').replace(/\s+/g, ' ').replace(/[,:·-]\s*$/, '').trim();
-    const value = amount ? Number(amount[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) : null;
-    const r = store.add('income', { date: today(), source: src, description: '', amount: value, kind: 'invoice', status: 'expected', invoiceNumber: '' });
+    // The amount: the number next to € if there is one, else the last number ("Invoice 2026-14 Acme 800" → 800).
+    const nums = [...q.matchAll(/(€\s*)?(\d[\d.,]*)(\s*€)?/g)];
+    const pick = nums.find((m) => m[1] || m[3]) || nums.at(-1);
+    const value = pick ? parseAmount(pick[2]) : null;
+    const src = (pick ? q.slice(0, pick.index) + q.slice(pick.index + pick[0].length) : q).replace(/\s+/g, ' ').replace(/[,:·-]\s*$/, '').trim();
+    const r = store.add('income', { date: today(), source: src, description: '', ...incomeAmountPatch({ vat: true }, value), vat: true, kind: 'invoice', section: 'freelance', status: 'expected', invoiceNumber: '' });
     go('income');
-    toast('Expected income added', { undo: () => store.purge('income', r.id) });
+    toast(value != null ? `Expected income added: ${fmtMoney(r.amount)} for you (${fmtMoney(value)} with VAT)` : 'Expected income added', { undo: () => store.purge('income', r.id) });
   }
 }
 configurePalette({ capture, newNote: () => newNote() });
@@ -414,7 +426,11 @@ document.addEventListener('input', (e) => {
     typingTimers.set(el.dataset.edit, setTimeout(() => { if (el.isConnected) applyEdit(el); }, 700));
   } else if (el.matches('input[type=range][data-edit]')) applyEdit(el);
   else if (el.matches('[data-place-search]')) { onPlaceSearch(el.value); scheduleRender(); }
-  else if (el.matches('input[data-filter]')) { placesUi[el.dataset.filter] = el.value; scheduleRender(); }
+  else if (el.matches('input[data-type="money"]')) {
+    // French keyboards: & é " ' ( § è ! ç à typed without Shift become the digits.
+    const fixed = azertyDigits(el.value);
+    if (fixed !== el.value) { const at = el.selectionStart; el.value = fixed; safe(() => el.setSelectionRange(at, at)); }
+  } else if (el.matches('input[data-filter]')) { placesUi[el.dataset.filter] = el.value; scheduleRender(); }
 });
 document.addEventListener('keydown', (e) => {
   // Enter in a one-line field saves it at once.
@@ -489,7 +505,7 @@ document.addEventListener('dragend', () => {
 
 /* ---------- Keyboard ---------- */
 let gPressed = 0;
-const GO = { h: 'home', i: 'income', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal' };
+const GO = { h: 'home', i: 'income', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal', e: 'exam' };
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
   if (e.key === 'Escape') {

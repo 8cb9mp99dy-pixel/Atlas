@@ -7,6 +7,14 @@ const pad = (n) => String(n).padStart(2, '0');
 export function ymd(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+/** The local day of a stored time ("2026-12-07T23:30:00Z" → "2026-12-08" in Amsterdam); a plain day stays. */
+export function localDay(iso) {
+  const s = String(iso || '');
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return isNaN(d) ? s.slice(0, 10) : ymd(d);
+}
 export function parseYmd(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
@@ -76,8 +84,14 @@ export function nextOccurrence(fromYmd, rec) {
   const n = Math.max(1, Math.round(+rec.interval || 1));
   if (rec.freq === 'daily') return ymd(addDays(d, n));
   if (rec.freq === 'weekly') return ymd(addDays(d, 7 * n));
-  if (rec.freq === 'monthly') return ymd(addMonths(d, n));
-  if (rec.freq === 'yearly') return ymd(addMonths(d, 12 * n));
+  // Months keep the reminder's own day (rec.day): 31 Jan → 28 Feb → 31 Mar, not 28 Mar.
+  const months = rec.freq === 'monthly' ? n : rec.freq === 'yearly' ? 12 * n : 0;
+  if (months) {
+    const want = +rec.day || d.getDate();
+    const first = new Date(d.getFullYear(), d.getMonth() + months, 1);
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    return ymd(new Date(first.getFullYear(), first.getMonth(), Math.min(want, last)));
+  }
   return null;
 }
 
@@ -160,6 +174,8 @@ export function parseCapture(text, now = new Date()) {
   take(new RegExp(`(?:^|\\s)(?:next\\s+|this\\s+|on\\s+|ce\\s+)?(${WD})(?:\\s+(?:prochain|prochaine))?(?=\\s|$|[,.!?])`), (m) => {
     const target = wdIndex(m[1]);
     if (target < 0) return false;
+    // "mon", "sun", "sat"… alone are ordinary words ("appeler mon frère", "sun cream"): only with next/this/on.
+    if (m[1].length <= 5 && !/^(lundi|mardi|jeudi)$/.test(m[1]) && !/(next|this|on|ce)\s/.test(m[0])) return false;
     const dow = (base.getDay() + 6) % 7;
     let diff = (target - dow + 7) % 7;
     if (diff === 0) diff = 7;

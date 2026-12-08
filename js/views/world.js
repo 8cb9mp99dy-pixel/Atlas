@@ -17,7 +17,7 @@ const NAMES = Object.values(COUNTRIES).sort((a, b) => a.name.localeCompare(b.nam
 export function setCountry(code, fields) {
   const r = recOf(code);
   if (r) return store.update('countries', r.id, fields);
-  return store.add('countries', { code, status: null, years: '', cities: '', note: '', emoji: null, favourite: false, ...fields });
+  return store.addFixed('countries', `country-${code}`, { code, status: null, years: '', cities: '', note: '', emoji: null, favourite: false, ...fields });
 }
 act('world-pick', (el) => { wui.sel = el.dataset.value || null; requestAnimationFrame(() => zoomToCountry(document.querySelector('[data-world-map]'), wui.sel)); });
 act('world-close', () => { wui.sel = null; });

@@ -54,3 +54,31 @@ export function sameDocs(a, b) {
   }
   return SINGLES.every((s) => (a[s] && a[s].updatedAt) === (b[s] && b[s].updatedAt));
 }
+
+/**
+ * Going back to a backup (1.7): every record as it was that day wins again (stamped now, so
+ * other devices take it too); records made since are moved to the Trash (restorable). Settings
+ * stay as they are now (keys, links); the layout comes back. Purged records can't return. Pure.
+ */
+export function rollbackTo(current, backup, nowIso = new Date().toISOString()) {
+  const purged = current.purged || {};
+  const out = { ...current };
+  let changed = 0;
+  for (const c of COLLECTIONS) {
+    const was = new Map((backup[c] || []).filter((r) => r && r.id && !purged[r.id]).map((r) => [r.id, r]));
+    const rows = [];
+    for (const r of current[c] || []) {
+      const b = was.get(r.id);
+      if (b) {
+        was.delete(r.id);
+        const { updatedAt: _a, ...x } = r; const { updatedAt: _b, ...y } = b;
+        if (JSON.stringify(x) === JSON.stringify(y)) rows.push(r);
+        else { rows.push({ ...b, updatedAt: nowIso }); changed++; }
+      } else if (!r.deletedAt) { rows.push({ ...r, deletedAt: nowIso, updatedAt: nowIso }); changed++; } else rows.push(r);
+    }
+    for (const b of was.values()) { rows.push({ ...b, updatedAt: nowIso }); changed++; }
+    out[c] = rows;
+  }
+  if (backup.layout) out.layout = { ...backup.layout, updatedAt: nowIso };
+  return { doc: out, changed };
+}

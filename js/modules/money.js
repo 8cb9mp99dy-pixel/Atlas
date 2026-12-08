@@ -31,10 +31,39 @@ export function parseAmount(text) {
   if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
   else if (lastDot > lastComma && lastComma >= 0) s = s.replace(/,/g, '');
   else if (lastComma >= 0) s = s.replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // "1.600" = 1600 (European thousands)
   const n = Number(s);
   if (!isFinite(n)) return null;
   return neg ? -n : n;
 }
+
+/** French Mac keyboards (AZERTY) give & é " ' ( § è ! ç à on the digit keys without Shift (and
+ * § where 6 should be with Caps Lock): money fields read them as the digits they stand for. */
+const AZERTY = { '&': '1', 'é': '2', '"': '3', "'": '4', '(': '5', '§': '6', 'è': '7', '!': '8', 'ç': '9', 'à': '0' };
+export const azertyDigits = (s) => String(s ?? '').replace(/[&é"'(§è!çà]/g, (c) => AZERTY[c]);
+
+/* ---- VAT (BTW): 21 %. A freelance or business payment is typed as the client pays it (VAT
+   included); Atlas keeps only what is yours: amount = typed ÷ 1.21. Salaries have no VAT. ---- */
+export const VAT_RATE = 0.21;
+export const exVat = (gross) => Math.round(((+gross || 0) / (1 + VAT_RATE)) * 100) / 100;
+/** { gross, net, vat } for a line with VAT, else null. */
+export function incomeVat(i) {
+  if (!i || !i.vat) return null;
+  const gross = +i.gross || 0; const net = +i.amount || 0;
+  return { gross, net, vat: Math.round((gross - net) * 100) / 100 };
+}
+/** The record change when the typed amount is set: with VAT, gross = typed and amount = typed ÷ 1.21. */
+export function incomeAmountPatch(i, typed) {
+  if (typed == null) return { amount: null, gross: null };
+  return i && i.vat ? { gross: typed, amount: exVat(typed) } : { amount: typed, gross: null };
+}
+/** Turning VAT on keeps what you typed as the total paid; turning it off puts the total back. */
+export function incomeVatToggle(i) {
+  if (i.vat) return { vat: false, amount: i.gross ?? i.amount ?? null, gross: null };
+  return { vat: true, gross: i.amount ?? null, amount: i.amount == null ? null : exVat(i.amount) };
+}
+/** New lines: freelance and business have VAT on, salary and other off. */
+export const vatByDefault = (section) => section === 'freelance' || section === 'business';
 
 /**
  * The month on the Money pin: received comes from Trackr's In, spent from Trackr's Out.

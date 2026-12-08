@@ -573,3 +573,35 @@ kbd { font-family: var(--font); font-size: .72rem; color: var(--muted); padding:
 .jr-star { position: absolute; top: 0.3rem; left: 0.3rem; color: #FFD43B; }
 .jr-star .icon { width: 0.9rem; height: 0.9rem; }
 .jr-quote { margin: 0; padding: 0.5rem 0.875rem; border-left: 3px solid var(--hairline); font-style: italic; }
+
+/* ---------- 1.7: VAT on income, exam mode ---------- */
+.vat-chip { white-space: nowrap; }
+.vat-chip.on { background: var(--ink); color: var(--paper); }
+.ic-vat { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; color: var(--muted); padding: 0.125rem 0 0.25rem; }
+.ic-vat b { color: var(--text); font-weight: 600; }
+.ic-vat b.gain { color: var(--gain); }
+.payer-edit form .input { flex: 1 1 12rem; }
+.exam { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.exam-timer { display: grid; gap: 1rem; justify-items: center; padding: 1.5rem; }
+.exam-timer .ftimers.big { width: 100%; }
+.exam-timer .ftimers.big .ftimer { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+.exam-timer .ftimers.big .focus-dial { width: min(18rem, 60vw); height: min(18rem, 60vw); }
+.exam-timer .ftimers.big .focus-time b { font-size: clamp(2.25rem, 6vw, 3.5rem); }
+.exam-timer .ftimers.big .ftimer-label { text-align: center; }
+.exam-timer .ftimers.big .ftimer-adj, .exam-timer .ftimers.big .row { justify-content: center; }
+.exam-hint { font-size: 1.25rem; font-weight: 600; margin: 2rem 0 0.5rem; text-align: center; }
+.exam-starts { justify-content: center; flex-wrap: wrap; }
+.exam-list { display: grid; gap: 0.5rem; }
+.exam-add { display: flex; gap: 0.5rem; }
+.exam-add .input { flex: 1; font-size: 1.05rem; }
+.exam-todos { list-style: none; margin: 0; padding: 0; display: grid; }
+.exam-todo { display: flex; align-items: center; gap: 0.625rem; padding: 0.55rem 0; border-bottom: 1px solid var(--hairline); font-size: 1.02rem; }
+.exam-todo.is-done .grow { text-decoration: line-through; color: var(--muted); }
+@media (max-width: 899px) { .exam { grid-template-columns: 1fr; } }
+.apple-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.apple-list li { display: flex; align-items: center; gap: 0.625rem; padding: 0.45rem 0; border-bottom: 1px solid var(--hairline); }
+.apple-list li.late .due { color: var(--loss); }
+.apple-dot { width: 0.875rem; height: 0.875rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #FF9F0A; flex: none; }
+.apple-line { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 0.75rem; background: color-mix(in srgb, #FF9F0A 12%, transparent); color: inherit; text-decoration: none; font-size: 0.8125rem; min-width: 0; }
+.apple-line .ico { width: 0.875rem; height: 0.875rem; color: #FF9F0A; flex: none; }
+.apple-line .grow-cut { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }

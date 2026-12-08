@@ -103,6 +103,13 @@ const ADAPTERS = {
     if (!row || !row.payload) return { status: 'not-connected', error: 'Hybrid has not sent anything yet.' };
     return { status: 'ok', payload: { ...row.payload, connected: true, updatedAt: row.updated_at } };
   },
+  // Apple Reminders: an iPhone/Mac Shortcut pushes the open reminders with its own key
+  // (atlas_apple_push, 006_atlas_apple_reminders.sql); the browser reads the lines (applerem.js).
+  async apple(ctx) {
+    const row = await rpc('atlas_apple_get', { secret: ctx.secret });
+    if (!row || !row.payload) return { status: 'not-connected', error: 'The Shortcut has not sent anything yet.' };
+    return { status: 'ok', payload: { ...row.payload, connected: true, updatedAt: row.updated_at } };
+  },
 };
 
 Deno.serve(async (req) => {

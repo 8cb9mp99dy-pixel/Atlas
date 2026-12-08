@@ -70,7 +70,7 @@ export function projectsPanel(ctx) {
     <div class="row-between"><div class="chips">${chip('Open', { on: ui.show === 'open', act: 'projects-show', value: 'open' })}${chip('Finished', { on: ui.show === 'done', act: 'projects-show', value: 'done' })}</div>
       <button type="button" class="btn btn-primary" data-act="new-project">${icon('plus')} New project</button></div>
     ${shown.length ? html`<ul class="proj-cards">${shown.map((p) => {
-      const prog = projectProgress(ctx.doc, p.id); const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays);
+      const prog = projectProgress(ctx.doc, p.id); const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays || 14);
       const t = thumbUrl(p.coverId);
       return html`<li><a class="proj-card" href="#/project/${p.id}" style="--pc:${p.colour || 'var(--muted)'}">
         <span class="proj-card-cover" style="${t ? `background-image:url('${t}')` : ''}"></span>
@@ -88,7 +88,7 @@ export function projectPanel(ctx, id) {
   const cards = store.list('items').filter((i) => i.projectId === p.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const cover = p.coverId ? fullUrl(p.coverId) : '';
   const goals = store.list('goals');
-  const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays);
+  const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays || 14);
   const gallery = imagesOf('project', p.id).filter((i) => i.id !== p.coverId);
   const body = html`
     ${cover ? html`<div class="cover slim" style="background-image:url('${cover}')"></div>` : ''}

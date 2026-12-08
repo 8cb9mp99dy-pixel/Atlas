@@ -66,7 +66,7 @@ const MOODS = [[1, 'frown', 'Bad'], [2, 'annoyed', 'Meh'], [3, 'meh', 'Okay'], [
 const entryOf = (doc, day) => alive(doc.journal).find((j) => j.date === day);
 function ensureEntry(day) {
   const doc = store.getDoc();
-  return entryOf(doc, day) || store.add('journal', { date: day, mood: null, text: '' });
+  return entryOf(doc, day) || store.addFixed('journal', `journal-${day}`, { date: day, mood: null, text: '' });
 }
 act('journal-mood', (el) => {
   const e = ensureEntry(el.dataset.day);

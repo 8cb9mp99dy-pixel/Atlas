@@ -118,7 +118,7 @@ act('form-cal-quick', (f, v, input) => {
   if (!v) return;
   const day = f.dataset.day;
   const m = /^(\d{1,2})[:h.](\d{2})?\s+(.+)$/.exec(v);
-  const fields = m ? { allDay: false, startTime: `${m[1].padStart(2, '0')}:${m[2] || '00'}`, endTime: `${String(Math.min(23, +m[1] + 1)).padStart(2, '0')}:${m[2] || '00'}` } : {};
+  const fields = m ? { allDay: false, startTime: `${m[1].padStart(2, '0')}:${m[2] || '00'}`, endTime: +m[1] >= 23 ? '23:59' : `${String(+m[1] + 1).padStart(2, '0')}:${m[2] || '00'}` } : {};
   const e = newEvent(day, { title: m ? m[3] : v, ...fields });
   input.value = '';
   toast(`Added: ${e.title} · ${fmtDay(day)}`, { undo: () => store.purge('events', e.id) });

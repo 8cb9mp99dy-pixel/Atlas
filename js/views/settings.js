@@ -2,21 +2,23 @@
 // colours, data (export, import, Trash), about.
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { COLLECTIONS } from '../modules/merge.js';
+import { COLLECTIONS, rollbackTo } from '../modules/merge.js';
 import { panelShell, field, select, chip, act, toast, confirmBox, colourPick } from '../modules/ui.js';
 import { setThemePref, getThemePref } from '../modules/theme.js';
 import { pairingLink, state as syncState, syncNow, rpc, getSecret, makeSecret, boardCode, joinWithLink } from '../modules/sync.js';
 import { SOURCES, source, refreshSources, ago, loading } from '../modules/sources.js';
-import { SUPABASE_URL, APPS } from '../modules/config.js';
-import { fmtDate } from '../modules/dates.js';
+import { SUPABASE_URL, SUPABASE_KEY, APPS } from '../modules/config.js';
+import { fmtDate, ymd } from '../modules/dates.js';
 import { KINDS } from './calendar.js';
 import { PINS } from '../pins/pins.js';
-import { deleteImageForGood } from '../modules/images.js';
+import { deleteImageForGood, fetchFulls } from '../modules/images.js';
+import { makeZip } from '../modules/zip.js';
 import { deleteVideo } from '../modules/media.js';
 import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
+import { appleReminders } from '../modules/applerem.js';
 
-const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['blocked', 'Exam weeks'], ['data', 'Data & Trash'], ['about', 'About']];
+const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['apple-reminders', 'Apple Reminders'], ['blocked', 'Exam weeks'], ['backups', 'Backups'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
 const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', projects: 'Project', items: 'Card', places: 'Place', events: 'Event', blocked: 'Blocked period', income: 'Income', notes: 'Note', images: 'Photo' };
 
@@ -69,6 +71,70 @@ act('hybrid-make', async () => { try { await makeLinkKey('hybrid', 'hybridToken'
 act('hybrid-copy', async () => { try { await navigator.clipboard.writeText(store.getDoc().settings.hybridToken); toast('Key copied.'); } catch { toast('Select the key and copy it.'); } });
 act('hybrid-off', async () => { try { await dropLinkKey('hybrid', 'hybridToken'); toast('Hybrid can no longer send to Atlas.'); } catch (e) { toast(e.message); } });
 
+act('apple-make', async () => { try { await makeLinkKey('apple', 'appleToken'); toast('Key ready for the Shortcut.'); } catch (e) { toast(`Could not make the key: ${e.message}`); } });
+act('apple-copy', async () => { try { await navigator.clipboard.writeText(store.getDoc().settings.appleToken); toast('Key copied.'); } catch { toast('Select the key and copy it.'); } });
+act('apple-off', async () => { try { await dropLinkKey('apple', 'appleToken'); toast('Apple Reminders disconnected.'); } catch (e) { toast(e.message); } });
+act('apple-refresh', () => refreshSources('apple'));
+/** What to give Hybrid's Claude Code: everything it needs to send Atlas its summary. */
+function hybridPrompt(token) {
+  return `Connect Hybrid to Atlas (my life dashboard). Atlas only needs a small JSON summary of my training, sent with an HTTP POST each time a session is logged or changed (and once a day). Don't change anything else in Hybrid.
+
+POST ${SUPABASE_URL}/rest/v1/rpc/atlas_hybrid_push
+Headers: apikey: ${SUPABASE_KEY} · Authorization: Bearer ${SUPABASE_KEY} · Content-Type: application/json
+Body: { "token": "${token}", "payload": { "week": { "start": "YYYY-MM-DD (Monday)", "done": 3, "planned": 5, "km": 21.4, "hours": 4.5, "sessions": [ { "date": "YYYY-MM-DD", "title": "Easy run", "type": "run", "km": 8, "minutes": 45, "done": true } ] }, "nextSession": { "title": "Intervals", "date": "YYYY-MM-DD", "time": "18:30" }, "last30": { "km": 92.3, "hours": 17.5, "sessions": 14 }, "streakDays": 4, "updatedAt": "ISO time" } }
+
+The answer is {"ok":true} or {"ok":false,"error":"..."}; never retry in a loop. The key above is publishable (public); the token is secret: keep it in Hybrid's local settings, never in git. Full spec: https://github.com/8cb9mp99dy-pixel/Atlas/blob/main/docs/hybrid-sync.md`;
+}
+act('hybrid-prompt', async () => {
+  const t = store.getDoc().settings.hybridToken || await makeLinkKey('hybrid', 'hybridToken');
+  try { await navigator.clipboard.writeText(hybridPrompt(t)); toast('Copied. Paste it in Claude Code, in the Hybrid folder on your Mac.'); } catch { toast('Could not copy: allow the clipboard and try again.'); }
+});
+
+/* ---- Backups (1.7): a copy a day in the cloud (90 days), going back to one, a full download ---- */
+const bk = { list: null, busy: false };
+async function loadBackups() { bk.list = (await rpc('atlas_list_backups', { secret: getSecret() }).catch(() => null)) || []; }
+act('backup-now', async () => {
+  bk.busy = true;
+  try { await syncNow(); const r = await rpc('atlas_backup_now', { secret: getSecret() }); toast(r && r.ok ? 'Backed up in the cloud.' : 'Nothing in the cloud yet: wait for the first sync.'); await loadBackups(); } catch (e) { toast(`Backup failed: ${e.message}`); } finally { bk.busy = false; }
+});
+act('backup-load', () => loadBackups());
+act('backup-restore', async (el) => {
+  const day = el.dataset.value;
+  const data = await rpc('atlas_get_backup', { secret: getSecret(), backup_day: day });
+  if (!data) { toast('That copy is gone.'); return; }
+  const before = JSON.parse(JSON.stringify(store.getDoc()));
+  const { doc, changed } = rollbackTo(before, data);
+  if (!changed) { toast('Nothing differs from that day.'); return; }
+  if (!(await confirmBox(`Go back to ${fmtDate(day)}? ${changed} change${changed > 1 ? 's' : ''}: things made since go to the Trash (you can restore them).`, 'Go back'))) return;
+  store.replaceDoc(doc, 'import');
+  toast(`Back to ${fmtDate(day)}`, { undo: () => store.replaceDoc(rollbackTo(store.getDoc(), before).doc, 'import') });
+});
+act('backup-download-day', async (el) => {
+  const data = await rpc('atlas_get_backup', { secret: getSecret(), backup_day: el.dataset.value });
+  if (data) download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `atlas-${el.dataset.value}.json`);
+});
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const dataUrlBytes = (u) => { const b = atob(String(u).split(',')[1] || ''); const out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
+// Everything in one .zip: the document, every picture at full size, a readme.
+act('backup-zip', async () => {
+  bk.busy = true; document.dispatchEvent(new CustomEvent('atlas:redraw'));
+  try {
+    const doc = store.getDoc();
+    const imgs = (doc.images || []).filter((i) => !i.deletedAt);
+    const fulls = imgs.length ? await fetchFulls(imgs.map((i) => i.id)) : {};
+    const files = [{ name: 'atlas.json', data: JSON.stringify(doc, null, 2) }];
+    for (const i of imgs) if (fulls[i.id]) files.push({ name: `pictures/${i.entity || 'other'}-${i.id}.${/webp/.test(fulls[i.id].slice(0, 30)) ? 'webp' : 'jpg'}`, data: dataUrlBytes(fulls[i.id]) });
+    files.push({ name: 'README.txt', data: `Atlas backup, ${new Date().toLocaleString('en-GB')}.\natlas.json holds everything you typed (import it in Settings → Data & Trash).\npictures/ holds every picture at full size. Videos stay in the cloud.\n` });
+    const day = new Date(); const ymdLocal = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    download(new Blob([makeZip(files)], { type: 'application/zip' }), `atlas-backup-${ymdLocal}.zip`);
+    toast(`Downloaded: ${files.length - 2} pictures and everything you typed.`);
+  } catch (e) { toast(`Could not make the file: ${e.message}`); } finally { bk.busy = false; }
+});
+
 act('feed-make', async () => {
   const token = makeSecret();
   try {
@@ -86,7 +152,7 @@ act('feed-copy', async () => {
   try { await navigator.clipboard.writeText(feedUrl()); toast('Feed link copied'); } catch { toast('Select the link and copy it'); }
 });
 act('blocked-add', () => {
-  store.add('blocked', { label: 'Exam week', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) });
+  store.add('blocked', { label: 'Exam week', start: ymd(new Date()), end: ymd(new Date()) });
 });
 act('blocked-delete', (el) => { store.remove('blocked', el.dataset.id); toast('Removed', { undo: () => store.restore('blocked', el.dataset.id) }); });
 // Colours offered to a newly linked calendar, one each (Apple Calendar's own set); change it with the picker.
@@ -117,7 +183,7 @@ act('export-json', () => {
   const blob = new Blob([JSON.stringify(store.getDoc(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `atlas-backup-${ymd(new Date())}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
@@ -253,7 +319,45 @@ export function settingsPanel(ctx, params) {
         <button type="button" class="btn" data-act="hybrid-make">${icon('refresh-cw')} New key</button>
         <button type="button" class="btn btn-danger" data-act="hybrid-off">Turn off</button></div>`
       : html`<div class="row"><button type="button" class="btn btn-primary" data-act="hybrid-make">${icon('key-round')} Make a key for Hybrid</button></div>`}
-      <p class="muted small">The key can only send Hybrid's summary: it cannot read or change anything else in Atlas. Hybrid's setup is in the email "Connect Hybrid to Atlas" (the prompt to give Hybrid's Claude Code).</p>`;
+      <section class="block"><h4>Connect it in 3 steps</h4>
+        <ol class="steps"><li>On your Mac, open Claude Code in the Hybrid folder.</li>
+        <li>Tap <b>Copy the setup for Hybrid</b> below (it makes the key if needed) and paste it there. Claude Code adds the small "send to Atlas" step to Hybrid.</li>
+        <li>Log a session in Hybrid: the Training card fills in within a few minutes.</li></ol>
+        <button type="button" class="btn btn-primary" data-act="hybrid-prompt">${icon('copy')} Copy the setup for Hybrid</button></section>
+      <p class="muted small">The key can only send Hybrid's summary: it cannot read or change anything else in Atlas. Atlas never changes Hybrid itself.</p>`;
+  } else if (sec === 'apple-reminders') {
+    const t = s.appleToken;
+    const a = source('apple');
+    const n = a.payload ? appleReminders(a.payload).length : 0;
+    body = html`<p>Apple doesn't let web apps read Reminders. A Shortcut on your iPhone or Mac can send them: it runs by itself (every hour, or when you open Reminders) and Atlas shows your open reminders in the Reminders card, marked Apple.</p>
+      <p>Status: <b>${a.status === 'ok' ? `Connected · ${n} reminder${n === 1 ? '' : 's'}` : 'Waiting for the Shortcut'}</b>${a.payload?.updatedAt ? ` · last sent ${ago(a.payload.updatedAt)}` : ''}
+        <button type="button" class="btn small" data-act="apple-refresh">${icon('refresh-cw')} Check</button></p>
+      ${t ? html`<input class="input mono" readonly value="${t}" aria-label="Key for the Shortcut" onclick="this.select()">
+        <div class="row"><button type="button" class="btn btn-primary" data-act="apple-copy">${icon('copy')} Copy the key</button>
+        <button type="button" class="btn" data-act="apple-make">${icon('refresh-cw')} New key</button>
+        <button type="button" class="btn btn-danger" data-act="apple-off">Turn off</button></div>`
+      : html`<div class="row"><button type="button" class="btn btn-primary" data-act="apple-make">${icon('key-round')} Make a key for the Shortcut</button></div>`}
+      <section class="block"><h4>The Shortcut (5 minutes, once)</h4>
+        <ol class="steps">
+          <li>Shortcuts → <b>+</b> → add <b>Find Reminders</b>: <i>Is Not Completed</i>, sort by Due Date.</li>
+          <li><b>Repeat with Each</b> → inside, a <b>Text</b> action: <code>Repeat Item</code> <code>|</code> <code>Due Date</code> (tap it → Date Format: Custom <code>yyyy-MM-dd HH:mm</code>) <code>|</code> <code>List</code>.</li>
+          <li>After the repeat: <b>Combine Text</b> (Repeat Results, with New Lines).</li>
+          <li><b>Get Contents of URL</b>: <code>${SUPABASE_URL}/rest/v1/rpc/atlas_apple_push</code>, Method POST, Headers <code>apikey</code> and <code>Authorization</code> = <code>Bearer ${SUPABASE_KEY}</code>, Request Body JSON: <code>token</code> = your key, <code>payload</code> = Dictionary with <code>text</code> = Combined Text.</li>
+          <li>Automation tab → <b>Time of Day</b> every hour (or <b>App</b> → Reminders is closed) → Run Immediately → this Shortcut.</li></ol>
+        <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>`;
+  } else if (sec === 'backups') {
+    if (bk.list == null && !bk.busy) { bk.busy = true; loadBackups().finally(() => { bk.busy = false; document.dispatchEvent(new CustomEvent('atlas:redraw')); }); }
+    body = html`<section class="block"><h4>A copy a day, in the cloud</h4>
+        <p class="muted small">Before the first change of each day, the cloud keeps the whole Atlas as it was, for 90 days. Pictures are stored in the cloud too. Going back moves anything made since to the Trash, and can be undone.</p>
+        <div class="row"><button type="button" class="btn btn-primary" data-act="backup-now" ${bk.busy ? raw('disabled') : ''}>${icon('cloud')} Back up now</button>
+        <button type="button" class="btn" data-act="backup-zip" ${bk.busy ? raw('disabled') : ''}>${icon('download')} Download everything (.zip with pictures)</button></div>
+        ${bk.list && bk.list.length ? html`<ul class="trash-list">${bk.list.map((b) => html`<li><span class="grow"><b>${fmtDate(String(b.day))}</b> <span class="muted small">${b.records} things · ${Math.max(1, Math.round(b.bytes / 1024))} kB</span></span>
+          <button type="button" class="btn small" data-act="backup-download-day" data-value="${b.day}">${icon('download')} File</button>
+          <button type="button" class="btn small" data-act="backup-restore" data-value="${b.day}">${icon('rotate-ccw')} Go back to this day</button></li>`)}</ul>`
+        : html`<p class="muted small">${bk.list ? 'No copy yet: the first one is made with your next change, or tap Back up now.' : 'Loading…'}</p>`}</section>
+      <section class="block"><h4>A file on this device</h4>
+        <div class="row"><button type="button" class="btn" data-act="export-json">${icon('download')} Export everything (JSON)</button>
+        <button type="button" class="btn" data-act="import-json">${icon('upload')} Import a backup</button></div></section>`;
   } else if (sec === 'feed') {
     const t = s.icsToken;
     body = html`<p>Subscribe once and your Atlas events, trips, deadlines and exam weeks show in Apple Calendar on your Mac, iPhone and iPad (read-only, refreshed every 15 minutes or so).</p>
@@ -267,7 +371,7 @@ export function settingsPanel(ctx, params) {
       : html`<button type="button" class="btn btn-primary" data-act="feed-make">${icon('calendar')} Make my calendar feed</button>`}
       <p class="muted small">The link is private: whoever has it can read your calendar (not change it). Make a new one any time.</p>`;
   } else if (sec === 'blocked') {
-    const rows = store.list('blocked').sort((a, b) => a.start.localeCompare(b.start));
+    const rows = store.list('blocked').sort((a, b) => String(a.start || '9999').localeCompare(String(b.start || '9999')));
     body = html`<p class="muted small">Exam weeks and other times you can't travel. "When could I go?" never suggests these, and the calendar shades them. Pre-filled with your 2026-27 exam and resit weeks: check them against your own timetable.</p>
       <ul class="blocked-list">${rows.map((b) => html`<li>${field('blocked', b, 'label', { cls: 'grow', label: 'Label' })}${field('blocked', b, 'start', { type: 'date', label: 'From' })}<span>→</span>${field('blocked', b, 'end', { type: 'date', label: 'To' })}
         <button type="button" class="icon-btn small" data-act="blocked-delete" data-id="${b.id}" aria-label="Remove">${icon('trash-2')}</button></li>`)}</ul>
@@ -275,7 +379,7 @@ export function settingsPanel(ctx, params) {
       <section class="block"><h4>Event colours</h4><ul class="colour-list">${KINDS.map(([k, t]) => html`<li><label>${colourPick((s.eventColors || {})[k], { act: 'event-colour', label: `${t} colour`, data: { kind: k } })} ${t}</label></li>`)}</ul></section>`;
   } else if (sec === 'data') {
     const trash = trashRows();
-    body = html`<section class="block"><h4>Backup</h4><p class="muted small">Everything you typed in Atlas in one file (pictures stay in the cloud).</p>
+    body = html`<section class="block"><h4>Backup</h4><p class="muted small">Everything you typed in Atlas in one file (pictures stay in the cloud). Daily copies and the .zip with pictures: <a href="#/settings/backups">Backups</a>.</p>
       <div class="row"><button type="button" class="btn" data-act="export-json">${icon('download')} Export everything (JSON)</button>
       <button type="button" class="btn" data-act="import-json">${icon('upload')} Import a backup</button></div></section>
       <section class="block"><div class="block-head"><h4>Trash <span class="muted">${trash.length}</span></h4>${trash.length ? html`<button type="button" class="btn small btn-danger" data-act="trash-empty">Empty Trash</button>` : ''}</div>

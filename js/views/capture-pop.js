@@ -3,7 +3,7 @@
 // Empty, it offers the usual things to do. Arrows move, Enter picks, Esc closes.
 import { html, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { parseCapture, fmtDay } from '../modules/dates.js';
+import { parseCapture, fmtDay, ymd } from '../modules/dates.js';
 import { searchAll } from '../modules/select.js';
 import { go } from '../modules/router.js';
 
@@ -17,7 +17,7 @@ const pop = () => document.getElementById('cap-pop');
 const scrollToPin = (id) => { go('home'); requestAnimationFrame(() => document.querySelector(`[data-pin="${id}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); };
 
 const QUICK = [
-  { t: 'What is on today', i: 'sun', run: () => go('calendar', [new Date().toISOString().slice(0, 10)]) },
+  { t: 'What is on today', i: 'sun', run: () => go('calendar', [ymd(new Date())]) },
   { t: 'Open the calendar', i: 'calendar', run: () => go('calendar') },
   { t: 'New note on the wall', i: 'sticky-note', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-note' })) },
   { t: 'New goal', i: 'target', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-goal' })) },

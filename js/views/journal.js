@@ -15,7 +15,7 @@ const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
 const redraw = () => document.dispatchEvent(new CustomEvent('atlas:redraw'));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const entryOf = (day) => alive(store.getDoc().journal).find((j) => j.date === day);
-export function ensureEntry(day) { return entryOf(day) || store.add('journal', { date: day, mood: null, text: '' }); }
+export function ensureEntry(day) { return entryOf(day) || store.addFixed('journal', `journal-${day}`, { date: day, mood: null, text: '' }); }
 const mediaOf = (doc, id) => alive(doc.images).filter((i) => i.entity === 'journal' && i.entityId === id).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 
 function pickFiles(accept) {

@@ -95,7 +95,9 @@ async function rpc(name, args) {
 }
 export { rpc };
 
+let edits = 0; // changes made on this device; a send only clears "dirty" if none came in meanwhile
 function markDirty() {
+  edits++;
   state.dirty = true;
   localStorage.setItem(DIRTY_KEY, '1');
 }
@@ -131,8 +133,9 @@ export async function syncNow() {
     if (state.dirty || !cloudAt) {
       // Send; if another device wrote in between, merge with its copy and send again.
       for (let i = 0; i < 4; i++) {
+        const at = edits;
         const r = await rpc('atlas_set', { secret, new_data: getDoc(), expected_updated_at: seen() });
-        if (r && r.ok) { setSeen(r.updated_at); markClean(); break; }
+        if (r && r.ok) { setSeen(r.updated_at); if (edits === at) markClean(); else again = true; break; }
         if (r && r.data) replaceDoc(mergeDocs(getDoc(), r.data), 'sync');
         setSeen(r ? r.updated_at : null);
       }

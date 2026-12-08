@@ -2,7 +2,8 @@
 // Trackr"); Atlas keeps only what is still expected (invoices not paid yet, payslips to come).
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { fmtMoney, fmtPct, expectedGroups, monthSummary, INCOME_SECTIONS, PAY_METHODS, incomeSection, sectionTotals, siteDomain } from '../modules/money.js';
+import { fmtMoney, fmtPct, expectedGroups, monthSummary, INCOME_SECTIONS, PAY_METHODS, incomeSection, sectionTotals, siteDomain, parseAmount, incomeVat, incomeAmountPatch, incomeVatToggle, vatByDefault, VAT_RATE } from '../modules/money.js';
+import { ymd } from '../modules/dates.js';
 import { thumbUrl, pickImages, addImage } from '../modules/images.js';
 import { fmtDate, fmtMonth } from '../modules/dates.js';
 import { panelShell, field, select, act, toast, removeWithUndo, bars, sparkline } from '../modules/ui.js';
@@ -14,8 +15,19 @@ const ui = { month: null, section: 'all', logoFor: null };
 act('money-month', (el) => { ui.month = el.dataset.value; });
 act('income-add', (el) => {
   const section = el.dataset.value || (ui.section !== 'all' ? ui.section : 'freelance');
-  store.add('income', { date: new Date().toISOString().slice(0, 10), source: '', description: '', amount: null, kind: section === 'salary' ? 'payslip' : 'invoice', section, method: '', status: 'expected', invoiceNumber: '' });
-  requestAnimationFrame(() => document.querySelector('.income-row:last-child input')?.focus());
+  const r = store.add('income', { date: ymd(new Date()), source: '', description: '', amount: null, gross: null, vat: vatByDefault(section), kind: section === 'salary' ? 'payslip' : 'invoice', section, method: '', status: 'expected', invoiceNumber: '' });
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`#f-income-${CSS.escape(r.id)}-source`)?.focus()));
+});
+// The amount as typed: with VAT on, it is what the client pays and Atlas keeps it ÷ 1.21.
+act('income-amount', (el) => {
+  const r = store.get('income', el.dataset.id);
+  if (!r) return;
+  store.update('income', r.id, incomeAmountPatch(r, parseAmount(el.value)));
+});
+act('income-vat', (el) => {
+  const r = store.get('income', el.dataset.id);
+  if (!r) return;
+  store.update('income', r.id, incomeVatToggle(r));
 });
 act('income-dup', (el) => {
   const r = store.get('income', el.dataset.id);
@@ -25,7 +37,7 @@ act('income-dup', (el) => {
 });
 act('income-received', (el) => {
   const r = store.get('income', el.dataset.id);
-  store.update('income', r.id, { status: 'received', receivedOn: new Date().toISOString().slice(0, 10) });
+  store.update('income', r.id, { status: 'received', receivedOn: ymd(new Date()) });
   toast(`Received: ${r.source || r.description || 'income'}. Trackr counts it once you log it there.`, { undo: () => store.update('income', r.id, { status: 'expected', receivedOn: null }) });
 });
 act('income-reopen', (el) => store.update('income', el.dataset.id, { status: 'expected', receivedOn: null }));
@@ -45,6 +57,38 @@ act('form-payer-site', (f, v) => {
   store.update('payers', ensurePayer(name).id, { site });
   ui.logoFor = null;
 });
+// A logo from a link: Atlas tries to copy the picture into its own storage; if the site doesn't
+// allow that, it keeps the link.
+act('form-payer-url', async (f, v) => {
+  const name = f.dataset.name;
+  if (!name) { toast('Type who pays first.'); return; }
+  const url = String(v || '').trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) { toast('Paste a link that starts with https://'); return; }
+  const p = ensurePayer(name);
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    const blob = await res.blob();
+    if (!res.ok || !blob.type.startsWith('image/')) throw new Error('not a picture');
+    const img = await addImage(new File([blob], 'logo', { type: blob.type }), 'payer', p.id);
+    store.update('payers', p.id, { logoId: img.id, logoUrl: '' });
+    toast('Logo saved in Atlas.');
+  } catch {
+    store.update('payers', p.id, { logoUrl: url, logoId: null });
+    toast('Logo linked (this site does not let Atlas copy it, so the link is kept).');
+  }
+  ui.logoFor = null;
+});
+// Rename a payer: every line with that name follows, and so does its logo.
+act('form-payer-rename', (f, v) => {
+  const from = String(f.dataset.name || '').trim(); const to = String(v || '').trim();
+  if (!from || !to || from === to) return;
+  const rows = store.list('income').filter((i) => String(i.source || '').trim().toLowerCase() === from.toLowerCase());
+  for (const i of rows) store.update('income', i.id, { source: to });
+  const p = payerOf(store.getDoc(), from);
+  if (p) store.update('payers', p.id, { name: to });
+  toast(`Renamed: ${rows.length} line${rows.length === 1 ? '' : 's'}`, { undo: () => { for (const i of rows) store.update('income', i.id, { source: i.source }); if (p) store.update('payers', p.id, { name: p.name }); } });
+  ui.logoFor = null;
+});
 act('payer-upload', async (el) => {
   const name = el.dataset.name;
   if (!name) { toast('Type who pays first.'); return; }
@@ -52,14 +96,14 @@ act('payer-upload', async (el) => {
   if (!file) return;
   const p = ensurePayer(name);
   const img = await addImage(file, 'payer', p.id).catch((e) => { toast(e.message); return null; });
-  if (img) store.update('payers', p.id, { logoId: img.id });
+  if (img) store.update('payers', p.id, { logoId: img.id, logoUrl: '' });
   ui.logoFor = null;
 });
-act('payer-logo-clear', (el) => { const p = payerOf(store.getDoc(), el.dataset.name); if (p) store.update('payers', p.id, { logoId: null, site: '' }); ui.logoFor = null; });
+act('payer-logo-clear', (el) => { const p = payerOf(store.getDoc(), el.dataset.name); if (p) store.update('payers', p.id, { logoId: null, site: '', logoUrl: '' }); ui.logoFor = null; });
 /** The payer's logo (uploaded picture, else the website's icon), else their initials. */
 export function payerLogo(doc, name, { size = '' } = {}) {
   const p = payerOf(doc, name);
-  const src = (p && p.logoId && thumbUrl(p.logoId)) || (p && p.site ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(p.site)}&sz=128` : '');
+  const src = (p && p.logoId && thumbUrl(p.logoId)) || (p && /^https?:\/\//i.test(p.logoUrl || '') ? p.logoUrl : '') || (p && p.site ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(p.site)}&sz=128` : '');
   const initials = String(name || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
   let h = 0; for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360;
   return src ? html`<img class="payer-logo ${size}" src="${src}" alt="" referrerpolicy="no-referrer" loading="lazy">` : html`<span class="payer-logo ${size} initials" style="--ph:${h}">${initials}</span>`;
@@ -107,6 +151,11 @@ export function moneyPanel(ctx) {
     </a>`;
   return panelShell({ title: 'Money', sub: 'Spending from Trackr · expected income in Atlas', body, wide: true });
 }
+function vatLine(i) {
+  const v = incomeVat(i);
+  if (!v) return '';
+  return html`<div class="ic-vat tiny"><span>Client pays <b class="num">${fmtMoney(v.gross)}</b></span><span>VAT ${Math.round(VAT_RATE * 100)}% <b class="num">${fmtMoney(v.vat)}</b></span><span>You keep <b class="num gain">${fmtMoney(v.net)}</b></span></div>`;
+}
 function incomeRow(ctx, i) {
   const sec = incomeSection(i);
   const late = i.date && i.date < ctx.td && i.status === 'expected';
@@ -115,7 +164,10 @@ function incomeRow(ctx, i) {
   <button type="button" class="payer-btn" data-act="payer-logo" data-id="${i.id}" title="Logo for ${i.source || 'this payer'}" aria-label="Change the logo of ${i.source || 'this payer'}">${payerLogo(ctx.doc, i.source)}</button>
   <div class="ic-main">
     <div class="ic-line1">${field('income', i, 'source', { placeholder: 'Who pays (client, employer)', cls: 'ic-source', label: 'Who pays' })}
-      <span class="ic-eur">€${field('income', i, 'amount', { type: 'money', placeholder: '0,00', cls: 'num right ic-amount', label: 'Amount in euros' })}</span></div>
+      <span class="ic-eur">€<input id="f-income-${i.id}-amount" class="ghost num right ic-amount" type="text" inputmode="decimal" data-type="money" data-act="income-amount" data-id="${i.id}"
+        value="${(i.vat ? i.gross : i.amount) == null ? '' : String(i.vat ? i.gross : i.amount).replace('.', ',')}" placeholder="0,00" aria-label="${i.vat ? 'Amount the client pays, VAT included' : 'Amount in euros'}"></span>
+      <button type="button" class="chip small vat-chip ${i.vat ? 'on' : ''}" data-act="income-vat" data-id="${i.id}" aria-pressed="${!!i.vat}" title="${i.vat ? 'VAT included: Atlas keeps the amount ÷ 1.21' : 'No VAT (salary)'}">${i.vat ? `incl. ${Math.round(VAT_RATE * 100)}% VAT` : '+ VAT'}</button></div>
+    ${vatLine(i)}
     <div class="ic-line2">${field('income', i, 'description', { placeholder: 'What for', cls: 'grow', label: 'Description' })}</div>
     <div class="ic-line3">
       ${field('income', i, 'date', { type: 'date', label: 'Expected on' })}
@@ -125,10 +177,12 @@ function incomeRow(ctx, i) {
       ${late ? html`<span class="badge err">late</span>` : ''}
     </div>
     ${ui.logoFor === i.id ? html`<div class="payer-edit">
+      <form data-form="payer-rename" data-name="${i.source || ''}" class="row"><input name="q" class="input" value="${i.source || ''}" placeholder="Name" aria-label="Payer's name" autocomplete="off"><button class="btn small">Rename everywhere</button></form>
+      <form data-form="payer-url" data-name="${i.source || ''}" class="row"><input name="q" class="input" type="url" value="${p?.logoUrl || ''}" placeholder="Link to a logo (https://…/logo.png)" aria-label="Link to a logo" autocomplete="off"><button class="btn small">Use this logo</button></form>
       <form data-form="payer-site" data-name="${i.source || ''}" class="row"><input name="q" class="input" value="${p?.site || ''}" placeholder="Their website, e.g. acme.com" aria-label="Website for the logo" autocomplete="off"><button class="btn small">Use its logo</button></form>
       <div class="row"><button type="button" class="btn small" data-act="payer-upload" data-name="${i.source || ''}">${icon('upload')} Upload a logo</button>
-      ${p && (p.site || p.logoId) ? html`<button type="button" class="btn small" data-act="payer-logo-clear" data-name="${i.source || ''}">No logo</button>` : ''}</div>
-      <p class="muted tiny">Every line from ${i.source || 'this payer'} gets it. With a website, only its address is sent to Google's icon service.</p></div>` : ''}
+      ${p && (p.site || p.logoId || p.logoUrl) ? html`<button type="button" class="btn small" data-act="payer-logo-clear" data-name="${i.source || ''}">No logo</button>` : ''}</div>
+      <p class="muted tiny">Uploaded pictures and copied links are kept in Atlas's own storage. Every line from ${i.source || 'this payer'} gets it. With a website, only its address is sent to Google's icon service.</p></div>` : ''}
   </div>
   <div class="ic-acts">${i.status === 'expected'
     ? html`<button type="button" class="btn small" data-act="income-received" data-id="${i.id}">${icon('check')} Received</button>`

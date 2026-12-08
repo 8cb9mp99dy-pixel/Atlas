@@ -4,7 +4,7 @@ import { html, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { act } from '../modules/ui.js';
 import { lastDays, weekDays } from '../modules/habits.js';
-import { fmtDay } from '../modules/dates.js';
+import { fmtDay, localDay } from '../modules/dates.js';
 
 const alive = (rows) => (rows || []).filter((r) => !r.deletedAt);
 export const WATER_GOAL = 8;
@@ -12,7 +12,7 @@ export const SLEEP_GOAL = 8;
 export const wellOf = (doc, day) => alive(doc.wellness).find((w) => w.date === day) || null;
 function setWell(day, fields) {
   const w = wellOf(store.getDoc(), day);
-  if (w) store.update('wellness', w.id, fields); else store.add('wellness', { date: day, water: null, sleep: null, ...fields });
+  if (w) store.update('wellness', w.id, fields); else store.addFixed('wellness', `well-${day}`, { date: day, water: null, sleep: null, ...fields });
 }
 act('water-set', (el) => {
   const w = wellOf(store.getDoc(), el.dataset.day);
@@ -130,7 +130,7 @@ export const REVIEW_PIN = {
   body(ctx) {
     const days = weekDays(ctx.td);
     const inWeek = (d) => d && d >= days[0] && d <= days[6];
-    const done = alive(ctx.doc.reminders).filter((r) => r.status === 'done' && inWeek(String(r.completedAt || '').slice(0, 10))).length;
+    const done = alive(ctx.doc.reminders).filter((r) => r.status === 'done' && inWeek(localDay(r.completedAt))).length;
     const moods = alive(ctx.doc.journal).filter((j) => inWeek(j.date) && j.mood).map((j) => j.mood);
     const ticks = alive(ctx.doc.habits).reduce((a, h) => a + days.filter((d) => h.done?.[d]).length, 0);
     const sunday = new Date(`${ctx.td}T12:00:00`).getDay() === 0;

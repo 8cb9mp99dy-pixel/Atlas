@@ -102,6 +102,14 @@ export function add(coll, fields = {}) {
   return rec;
 }
 
+/** One record per day / week / country gets a fixed id (journal-2026-12-08…), so two devices
+ * that both start the same day's entry end up with one record, not two. */
+export function addFixed(coll, id, fields = {}) {
+  const have = get(coll, id);
+  if (have) return update(coll, id, { ...fields, deletedAt: null });
+  return add(coll, { ...fields, id });
+}
+
 export function update(coll, id, patch) {
   const rec = get(coll, id);
   if (!rec) return null;
