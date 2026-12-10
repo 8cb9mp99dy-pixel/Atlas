@@ -159,30 +159,36 @@ export function chimeSamples(rate = 22050, vol = 0.5) {
   }
   return out;
 }
-function wavUrl() {
-  if (bellUrl) return bellUrl;
-  const rate = 22050; const x = chimeSamples(rate); const b = new DataView(new ArrayBuffer(44 + x.length * 2));
+function wavOf(x, rate) {
+  const b = new DataView(new ArrayBuffer(44 + x.length * 2));
   const w = (o, str) => [...str].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); b.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
   b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, x.length * 2, true);
   x.forEach((v, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
-  bellUrl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
-  return bellUrl;
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
 }
+function wavUrl() { if (!bellUrl) bellUrl = wavOf(chimeSamples(22050), 22050); return bellUrl; }
+let silentUrl = '';
+/* 1.9.1: the tap that unlocks sound plays a SILENT clip, never the chime (before, the chime itself
+   was played "muted", and on some phones it rang out at a random tap). The chime is only loaded
+   into the element when it must ring: a timer ends, or you press the bell. */
 function unlockAudio() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not there */ }
   try {
-    if (!bell && typeof Audio !== 'undefined') { bell = new Audio(wavUrl()); bell.preload = 'auto'; }
-    if (bell && !bell._unlocked) {
-      bell.muted = true;
+    if (!bell && typeof Audio !== 'undefined') {
+      silentUrl = silentUrl || wavOf(new Float32Array(2205), 22050);
+      bell = new Audio(silentUrl); bell.preload = 'auto';
+    }
+    if (bell && !bell._unlocked && !bell._unlocking && bell.src === silentUrl) {
+      bell._unlocking = true;
       const p = bell.play();
-      const done = () => { bell.pause(); bell.currentTime = 0; bell.muted = false; bell._unlocked = true; };
-      if (p && p.then) p.then(done, () => { bell.muted = false; }); else done();
+      const done = () => { bell._unlocking = false; bell._unlocked = true; };
+      if (p && p.then) p.then(done, () => { bell._unlocking = false; }); else done();
     }
   } catch { /* no audio element */ }
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { audio = null; }
 }
-if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (fRead().timers.length || !bell) unlockAudio(); }, { capture: true });
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (fRead().timers.length && !(bell && bell._unlocked)) unlockAudio(); }, { capture: true });
 function webAudioChime() {
   if (!audio) return;
   const go = () => {
@@ -202,6 +208,7 @@ function webAudioChime() {
 export function chime() {
   unlockAudio();
   if (bell) {
+    if (bell.src !== wavUrl()) bell.src = wavUrl();
     bell.muted = false; bell.volume = 1; bell.currentTime = 0;
     const p = bell.play();
     if (p && p.catch) p.catch(() => webAudioChime());
@@ -216,7 +223,8 @@ setInterval(() => {
   if (done.length) {
     const log = [...(s.log || []), ...done.map((t) => ({ at: new Date().toISOString(), min: Math.round((t.length || 0) / 60000), mode: t.mode, label: t.label }))].slice(-300);
     fWrite({ timers: s.timers.filter((t) => !done.includes(t)), log });
-    chime();
+    // Rings only for a timer that just ended: not one that ran out while Atlas was closed.
+    if (done.some((t) => Date.now() - t.endsAt < 90000)) chime();
     for (const t of done) toast(t.mode === 'break' ? `${t.label} over. Back to it.` : `${t.label} done: ${Math.round((t.length || 0) / 60000)} minutes. Take a break.`, { ms: 12000 });
     redraw();
     return;
