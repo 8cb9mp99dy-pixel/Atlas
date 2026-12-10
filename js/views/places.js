@@ -11,6 +11,7 @@ import { panelShell, field, textarea, select, chip, empty, act, toast, removeWit
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { searchPlaces, reverse, drawMap, STATUS_COLOURS } from '../modules/map.js';
 import { go } from '../modules/router.js';
+import { linksBlock, checkBlock } from '../modules/blocks.js';
 import { worldSection, mountWorld } from './world.js';
 import { emojiBtn, styleTools } from '../modules/style.js';
 
@@ -158,7 +159,11 @@ export function placePanel(ctx, id, query = {}) {
       <div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => html`<button type="button" class="star ${(p.rating || 0) >= n ? 'on' : ''}" data-act="place-rate" data-id="${p.id}" data-value="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`)}</div></div></section>` : ''}
     <section class="block"><div class="block-head"><h4>Photos</h4><button type="button" class="btn small" data-act="gallery-add" data-entity="place" data-id="${p.id}">${icon('upload')} Add photos</button></div>
       ${gallery.length ? html`<div class="gallery">${gallery.map((i) => html`<figure><img src="${thumbUrl(i.id) || ''}" alt="${i.caption || 'Photo'}" loading="lazy"><figcaption>${field('images', i, 'caption', { placeholder: 'Caption' })}<button type="button" class="icon-btn small" data-act="gallery-delete" data-id="${i.id}" aria-label="Remove photo">${icon('trash-2')}</button></figcaption></figure>`)}</div>` : ''}</section>
-    <section class="block"><h4>Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 4 })}</section>`;
+    <div class="gp">
+      <div class="gp-main"><section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 4 })}</section>
+        <div class="gp-card">${checkBlock('places', p, 'needs', { title: 'To pack / to book', titleKey: 'needsTitle', placeholder: 'Passport, train tickets, a room…' })}</div></div>
+      <aside class="gp-side"><div class="gp-card">${linksBlock('places', p, { hint: 'Paste a link: hotel, guide, tickets…' })}</div></aside>
+    </div>`;
   const actionsHtml = html`<button type="button" class="icon-btn" data-act="place-delete" data-id="${p.id}" aria-label="Delete place">${icon('trash-2')}</button>`;
   return panelShell({ title: p.name, sub: [p.city, p.country].filter(Boolean).join(', '), body, actionsHtml, wide: true });
 }

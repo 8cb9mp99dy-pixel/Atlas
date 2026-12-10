@@ -3,14 +3,15 @@
 import { html, raw, icon } from '../modules/dom.js';
 import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups } from '../modules/money.js';
 import { payerLogo } from '../views/money.js';
-import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
-import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips } from '../modules/select.js';
-import { ring, sparkline, bars, carousel, act, toast } from '../modules/ui.js';
+import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
+import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips, realGoals } from '../modules/select.js';
+import { ring, sparkline, carousel, act, toast } from '../modules/ui.js';
 import * as store from '../modules/store.js';
 import { ago, loading } from '../modules/sources.js';
 import { APPS } from '../modules/config.js';
 import { newsCard } from '../views/news.js';
 import { MORE_PINS } from './more.js';
+import { nextCard } from '../views/projects.js';
 import { LIFE_PINS } from './life.js';
 import { EXTRA_PINS } from './extra.js';
 import { emojiBtn } from '../modules/style.js';
@@ -113,7 +114,6 @@ export const PINS = [
       const t = s.payload;
       const sum = monthSummary(t && t.month, ctx.doc.income);
       const missing = notConfigured(ctx, 'trackr', 'Trackr', 'spending and income');
-      const months = t && t.months ? t.months.slice(-6) : [];
       return html`
         ${missing || html`
         <a class="money-grid" href="#/money" aria-label="Open Money">
@@ -122,8 +122,7 @@ export const PINS = [
           <div><span class="lbl">Net</span><b class="num ${sum.net < 0 ? 'loss' : 'gain'}">${fmtMoney(sum.net, { whole: true, sign: true })}</b></div>
           <div><span class="lbl">Saved</span><b class="num">${fmtPct(sum.rate)}</b></div>
         </a>
-        ${months.length ? html`<div class="mini-bars">${bars(months.map((m) => ({ label: MONTH_SHORT[+m.ym.slice(5) - 1][0], a: m.in, b: m.out, title: `${m.ym}: in ${fmtMoney(m.in)}, out ${fmtMoney(m.out)}` })), { h: 54 })}
-          <p class="legend"><i class="dot a"></i>earned <i class="dot b"></i>spent</p></div>` : ''}`}
+`}
         ${expectedHtml(ctx)}
         ${sourceLine(ctx, 'trackr', 'Trackr')}`;
     },
@@ -188,7 +187,7 @@ export const PINS = [
         const date = parseYmd(d);
         const blocked = items.find((i) => i.kind === 'blocked');
         const shown = items.filter((i) => i.kind !== 'blocked');
-        return html`<li class="${d === ctx.td ? 'is-today' : ''} ${blocked ? 'is-blocked' : ''} ${d < ctx.td ? 'is-past' : ''}">
+        return html`<li class="${d === ctx.td ? 'is-today' : ''} ${blocked ? 'is-blocked' : ''} ${d < ctx.td ? 'is-past' : ''} ${!items.length ? 'is-empty' : ''}">
           <a class="wk-day" href="#/calendar/${d}"><b>${DOW_SHORT[(date.getDay() + 6) % 7]}</b><span class="num">${date.getDate()}</span></a>
           <div class="wk-items">
             ${blocked ? html`<span class="wk-blocked">${blocked.title}</span>` : ''}
@@ -206,14 +205,25 @@ export const PINS = [
       <a class="icon-btn small" href="#/projects" aria-label="All projects">${icon('chevron-right')}</a>`,
     body(ctx) {
       const rows = toFinish(ctx.doc, ctx.now, ctx.settings.staleDays || 14).slice(0, 6);
-      if (!rows.length) return html`<div class="pin-empty"><p class="muted">No open project.</p><button type="button" class="btn small" data-act="new-project">${icon('plus')} New project</button></div>`;
-      return html`<ul class="proj-list">${rows.map(({ p, prog, stale }) => html`<li>
-        <a href="#/project/${p.id}" class="proj-row">
-          ${ring(prog.p, 34, `${prog.done} of ${prog.total} done`)}
-          <span class="proj-txt"><b>${p.emoji ? `${p.emoji} ` : ''}${p.title}</b>
-            <span class="muted small">${p.deadline ? `due ${fmtRelDay(p.deadline)}` : `${prog.done}/${prog.total} cards`}${stale ? '' : ''}</span></span>
-          ${stale ? html`<span class="badge warn">stale</span>` : ''}
-        </a></li>`)}</ul>`;
+      const quick = html`<form class="add-row tf-add" data-form="project-quick"><input class="ghost" name="q" placeholder="+ New project" aria-label="New project"></form>`;
+      if (!rows.length) return html`<div class="pin-empty"><p class="muted small">Concrete things to finish, step by step. Link one to a goal to move it forward.</p></div>${quick}`;
+      return html`<ul class="proj-list tf-list">${rows.map(({ p, prog, stale }) => {
+        const nx = nextCard(ctx.doc, p.id);
+        const g = p.goalId ? alive(ctx.doc.goals).find((x) => x.id === p.goalId) : null;
+        const days = p.deadline ? daysBetween(parseYmd(ctx.td), parseYmd(p.deadline)) : null;
+        return html`<li class="tf-row" data-key="tf-${p.id}">
+          <a href="#/project/${p.id}" class="proj-row">
+            ${ring(prog.p, 34, `${prog.done} of ${prog.total} done`)}
+            <span class="proj-txt"><b>${p.emoji ? `${p.emoji} ` : ''}${p.title}</b>
+              <span class="tf-meta">${g ? html`<span class="tf-goal" title="Goal: ${g.title}">${icon('target')}${g.title}</span>` : ''}
+                <span class="muted tiny">${prog.done}/${prog.total}</span>
+                ${days != null ? html`<span class="tiny ${days < 0 ? 'late' : days <= 7 ? 'soon' : 'muted'}">${days < 0 ? `${-days} d late` : days === 0 ? 'due today' : `${days} d left`}</span>` : ''}
+                ${stale ? html`<span class="badge warn">stale</span>` : ''}</span></span>
+          </a>
+          ${nx ? html`<div class="tf-next"><button type="button" class="tf-tick" data-act="card-done" data-id="${nx.id}" aria-label="Done: ${nx.title}" title="Mark done">${icon('check')}</button><span class="muted tiny">Next</span><span class="tf-next-t">${nx.title}</span></div>`
+            : html`<form class="tf-next tf-card" data-form="card-quick" data-id="${p.id}"><span class="muted tiny">${icon('plus')}</span><input class="ghost" name="q" placeholder="Add the next step" aria-label="Next step for ${p.title}"></form>`}
+        </li>`;
+      })}</ul>${quick}`;
     },
   },
   {
@@ -221,7 +231,7 @@ export const PINS = [
     tools: () => html`<button type="button" class="icon-btn small" data-act="new-goal" aria-label="New goal">${icon('plus')}</button>
       <a class="icon-btn small" href="#/goals" aria-label="All goals">${icon('chevron-right')}</a>`,
     body(ctx) {
-      const active = alive(ctx.doc.goals).filter((g) => g.status === 'active' || !g.status);
+      const active = realGoals(ctx.doc).filter((g) => g.status === 'active' || !g.status);
       const list = active.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.targetDate || '9').localeCompare(String(b.targetDate || '9'))).slice(0, 12);
       const pockets = ctx.src('trackr').payload?.pockets || [];
       if (!list.length) return html`<div class="pin-empty"><p class="muted">What are you working towards?</p><button type="button" class="btn small" data-act="new-goal">${icon('plus')} New goal</button></div>`;

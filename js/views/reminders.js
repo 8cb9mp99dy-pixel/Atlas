@@ -3,7 +3,8 @@
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { emojiBtn, rc } from '../modules/style.js';
-import { reminderBuckets } from '../modules/select.js';
+import { reminderBuckets, realGoals } from '../modules/select.js';
+import { linksBlock } from '../modules/blocks.js';
 import { appleReminders } from '../modules/applerem.js';
 import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
@@ -121,7 +122,7 @@ export function remindersPanel(ctx, params, query) {
   const tags = [...new Set(store.list('reminders').flatMap((r) => r.tags || []))].sort();
   let rows = b[ui.view] || [];
   if (ui.tag) rows = rows.filter((r) => (r.tags || []).includes(ui.tag));
-  const projects = store.list('projects'); const goals = store.list('goals');
+  const projects = store.list('projects'); const goals = realGoals(store.getDoc());
   let body = html`
     <div class="tabs" role="tablist">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" class="tab-btn ${ui.view === k ? 'on' : ''}" aria-selected="${ui.view === k}" data-act="rem-view" data-value="${k}">
       ${t} <span class="count">${b[k].length}</span></button>`)}</div>
@@ -149,6 +150,7 @@ export function remindersPanel(ctx, params, query) {
         <label>Goal ${select('reminders', r, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])], { label: 'Goal' })}</label>
         <label>Colour ${colourPick(r.color || '#E5533D', { act: 'rec-colour', label: 'Reminder colour', data: { coll: 'reminders', id: r.id } })}</label>
         <label class="full">Notes ${textarea('reminders', r, 'notes', { placeholder: 'Notes', rows: 2 })}</label>
+        <div class="full">${linksBlock('reminders', r, { hint: 'Paste a link for this reminder' })}</div>
       </div>` : ''}
     </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
   const apple = ctx.src('apple');

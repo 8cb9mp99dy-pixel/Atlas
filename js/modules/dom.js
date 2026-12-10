@@ -35,7 +35,7 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 const keyOf = (n) => {
   if (n.nodeType !== 1) return '';
   const a = (k) => n.getAttribute(k);
-  return a('id') || a('data-key') || a('data-pin') || (a('data-id') ? `${a('data-act') || a('data-edit') || ''}|${a('data-id')}` : '') || (n.tagName === 'A' && a('href') ? `a|${a('href')}` : '') || a('data-edit') || '';
+  return a('id') || a('data-key') || a('data-pin') || (a('data-id') ? `${a('data-act') || a('data-edit') || ''}|${a('data-id')}` : '') || (n.tagName === 'A' && a('href') ? `a|${a('href')}` : '') || a('data-edit') || a('data-lst') || '';
 };
 const sameKind = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && keyOf(a) === keyOf(b)));
 function syncAttrs(from, to) {

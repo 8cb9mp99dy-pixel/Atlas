@@ -3,24 +3,58 @@
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { emojiBtn } from '../modules/style.js';
-import { projectProgress, isStale, projectTouched } from '../modules/select.js';
+import { projectProgress, isStale, projectTouched, realGoals } from '../modules/select.js';
 import { fmtDate, fmtRelDay, ymd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, ring, colourPick } from '../modules/ui.js';
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { go } from '../modules/router.js';
+import { linksBlock, checkBlock, focusSoon } from '../modules/blocks.js';
 import { ago } from '../modules/sources.js';
 
 export const COLUMNS = [['idea', 'Idea'], ['doing', 'Doing'], ['blocked', 'Blocked'], ['done', 'Done']];
 const COLOURS = ['#E8590C', '#2F6FDE', '#2B8A3E', '#7048E8', '#C2255C', '#0C8599', '#868E96'];
 const ui = { show: 'open' };
 
-export function newProject(title = 'New project') {
-  const p = store.add('projects', { title, description: '', colour: COLOURS[store.list('projects').length % COLOURS.length], deadline: null, links: [], goalId: '', status: 'active', coverId: null });
-  go('project', [p.id]);
-  requestAnimationFrame(() => { const el = document.querySelector('.panel .title-input'); el?.focus(); el?.select(); });
+/** A project is made once it has a name (1.9); without one, the Projects page opens with its name field ready. */
+export function newProject(title = '', { open = true, goalId = '' } = {}) {
+  const t = String(title || '').trim();
+  if (!t) {
+    ui.show = 'open';
+    go('projects');
+    focusSoon('form[data-form="project-new"] input');
+    return null;
+  }
+  const p = store.add('projects', { title: t, description: '', colour: COLOURS[store.list('projects').length % COLOURS.length], deadline: null, links: [], goalId, status: 'active', coverId: null, notes: '' });
+  if (open) go('project', [p.id]);
   return p;
 }
 act('new-project', () => newProject());
+act('form-project-new', (f, v, input) => { if (!v) return; input.value = ''; newProject(v); });
+act('form-project-quick', (f, v, input) => {
+  // The To finish card: a name and Enter, it stays on the board.
+  if (!v) return;
+  const p = newProject(v, { open: false });
+  input.value = '';
+  toast(`Project added: ${v}`, { undo: () => store.purge('projects', p.id) });
+});
+/** The card to do next: the first one in Doing, else the first idea. Pure. */
+export function nextCard(doc, projectId) {
+  const cards = (doc.items || []).filter((i) => !i.deletedAt && i.projectId === projectId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return cards.find((c) => c.column === 'doing') || cards.find((c) => (c.column || 'idea') === 'idea') || cards.find((c) => c.column === 'blocked') || null;
+}
+act('card-done', (el) => {
+  const c = store.get('items', el.dataset.id);
+  if (!c) return;
+  const before = c.column || 'idea';
+  store.update('items', c.id, { column: 'done' });
+  toast(`Done: ${c.title}`, { undo: () => store.update('items', c.id, { column: before }) });
+});
+act('form-card-quick', (f, v, input) => {
+  if (!v) return;
+  const max = Math.max(0, ...store.list('items').filter((i) => i.projectId === f.dataset.id).map((i) => i.order ?? 0));
+  store.add('items', { projectId: f.dataset.id, column: 'idea', title: v, due: null, order: max + 1 });
+  input.value = '';
+});
 act('projects-show', (el) => { ui.show = el.dataset.value; });
 act('project-delete', (el) => { removeWithUndo('projects', el.dataset.id, 'Project deleted'); go('projects'); });
 act('project-cover', async (el) => {
@@ -29,16 +63,6 @@ act('project-cover', async (el) => {
   try { const img = await addImage(file, 'project', el.dataset.id, { role: 'cover' }); store.update('projects', el.dataset.id, { coverId: img.id }); } catch (e) { toast(e.message); }
 });
 act('project-colour', (el) => store.update('projects', el.dataset.id, { colour: el.dataset.value || el.value }));
-act('link-add', (el) => {
-  const p = store.get('projects', el.dataset.id);
-  store.update('projects', p.id, { links: [...(p.links || []), { url: '', label: '' }] });
-  requestAnimationFrame(() => [...document.querySelectorAll('.links-list input[data-link-url]')].pop()?.focus());
-});
-act('link-delete', (el) => {
-  const p = store.get('projects', el.dataset.id);
-  const links = [...(p.links || [])]; links.splice(+el.dataset.i, 1);
-  store.update('projects', p.id, { links });
-});
 act('card-delete', (el) => removeWithUndo('items', el.dataset.id, 'Card deleted'));
 act('card-to-reminder', (el) => {
   const c = store.get('items', el.dataset.id);
@@ -63,22 +87,25 @@ export function dropCard(cardId, column, beforeId) {
   store.update('items', cardId, { column });
 }
 
+const goalOf = (p) => { const g = p.goalId ? store.get('goals', p.goalId) : null; return g && !g.deletedAt ? g : null; };
 export function projectsPanel(ctx) {
   const all = store.list('projects');
   const shown = all.filter((p) => (ui.show === 'open' ? p.status !== 'done' && p.status !== 'dropped' : p.status === 'done' || p.status === 'dropped'));
   const body = html`
-    <div class="row-between"><div class="chips">${chip('Open', { on: ui.show === 'open', act: 'projects-show', value: 'open' })}${chip('Finished', { on: ui.show === 'done', act: 'projects-show', value: 'done' })}</div>
-      <button type="button" class="btn btn-primary" data-act="new-project">${icon('plus')} New project</button></div>
+    <p class="hint-box small">${icon('folder-kanban')} <span><b>To finish</b> = concrete things to get done, with cards (Idea → Doing → Done). A <b>goal</b> is where you want to end up; link a project to a goal and it becomes one of its steps.</span></p>
+    <div class="row-between gd-bar"><div class="chips">${chip('Open', { on: ui.show === 'open', act: 'projects-show', value: 'open' })}${chip('Finished', { on: ui.show === 'done', act: 'projects-show', value: 'done' })}</div>
+      <form class="add-row goal-new" data-form="project-new"><input class="input" name="q" placeholder="A new project: what needs finishing?" aria-label="Name of the new project"><button class="btn btn-primary" type="submit">${icon('plus')} Create</button></form></div>
     ${shown.length ? html`<ul class="proj-cards">${shown.map((p) => {
       const prog = projectProgress(ctx.doc, p.id); const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays || 14);
       const t = thumbUrl(p.coverId);
       return html`<li><a class="proj-card" href="#/project/${p.id}" style="--pc:${p.colour || 'var(--muted)'}">
         <span class="proj-card-cover" style="${t ? `background-image:url('${t}')` : ''}"></span>
         ${ring(prog.p, 44)}
-        <span class="grow"><b>${p.title}</b><span class="muted small">${prog.done}/${prog.total} done${p.deadline ? ` · due ${fmtDate(p.deadline)}` : ''} · touched ${ago(projectTouched(ctx.doc, p))}</span></span>
+        <span class="grow"><b>${p.emoji ? `${p.emoji} ` : ''}${p.title}</b><span class="muted small">${prog.done}/${prog.total} done${p.deadline ? ` · due ${fmtDate(p.deadline)}` : ''} · touched ${ago(projectTouched(ctx.doc, p))}</span>
+          ${goalOf(p) ? html`<span class="badge">${icon('target')} ${goalOf(p).title}</span>` : ''}</span>
         ${stale ? html`<span class="badge warn">stale</span>` : ''}</a></li>`;
-    })}</ul>` : empty(ui.show === 'open' ? 'No open project.' : 'Nothing finished yet.', ui.show === 'open' ? 'New project' : null, 'new-project')}`;
-  return panelShell({ title: 'Projects', sub: `Stale = untouched for ${ctx.settings.staleDays || 14} days`, body, wide: true });
+    })}</ul>` : html`<p class="muted gd-empty">${ui.show === 'open' ? 'No open project. Name one above.' : 'Nothing finished yet.'}</p>`}`;
+  return panelShell({ title: 'To finish', sub: `Your projects · stale = untouched for ${ctx.settings.staleDays || 14} days`, body, wide: true });
 }
 
 export function projectPanel(ctx, id) {
@@ -87,7 +114,7 @@ export function projectPanel(ctx, id) {
   const prog = projectProgress(ctx.doc, p.id);
   const cards = store.list('items').filter((i) => i.projectId === p.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const cover = p.coverId ? fullUrl(p.coverId) : '';
-  const goals = store.list('goals');
+  const goals = realGoals(store.getDoc());
   const stale = isStale(ctx.doc, p, ctx.now, ctx.settings.staleDays || 14);
   const gallery = imagesOf('project', p.id).filter((i) => i.id !== p.coverId);
   const body = html`
@@ -117,13 +144,14 @@ export function projectPanel(ctx, id) {
         <form class="add-card" data-form="card" data-id="${p.id}" data-col="${col}"><input class="ghost" name="q" placeholder="+ Add a card" aria-label="New card in ${label}"></form>
       </section>`;
     })}</div>
-    <section class="block"><div class="block-head"><h4>Links</h4><button type="button" class="btn small" data-act="link-add" data-id="${p.id}">${icon('plus')} Link</button></div>
-      <ul class="links-list">${(p.links || []).map((l, i) => html`<li>
-        <input class="ghost" data-link-url data-link="${p.id}:${i}:url" value="${l.url}" placeholder="https://…" aria-label="Address">
-        <input class="ghost" data-link="${p.id}:${i}:label" value="${l.label}" placeholder="Label" aria-label="Label">
-        ${l.url ? html`<a class="icon-btn small" href="${/^https?:\/\//.test(l.url) ? l.url : `https://${l.url}`}" target="_blank" rel="noopener" aria-label="Open">${icon('link')}</a>` : ''}
-        <button type="button" class="icon-btn small" data-act="link-delete" data-id="${p.id}" data-i="${i}" aria-label="Remove link">${icon('trash-2')}</button></li>`)}</ul>
-    </section>
+    <div class="gp">
+      <div class="gp-main">
+        <section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('projects', p, 'notes', { placeholder: 'What to do, where to go, who to ask…', rows: 4, label: 'Notes' })}</section>
+        <div class="gp-card">${checkBlock('projects', p, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Something you need for it' })}</div>
+      </div>
+      <aside class="gp-side"><div class="gp-card">${linksBlock('projects', p)}</div>
+        ${goalOf(p) ? html`<a class="gp-card gp-goal" href="#/goal/${p.goalId}">${icon('target')}<span class="grow"><span class="muted tiny">Part of the goal</span><b>${goalOf(p).title}</b></span>${icon('chevron-right')}</a>` : ''}</aside>
+    </div>
     <section class="block"><div class="block-head"><h4>Photos</h4><div>
       <button type="button" class="btn small" data-act="project-cover" data-id="${p.id}">${icon('image')} ${cover ? 'Change cover' : 'Cover'}</button>
       <button type="button" class="btn small" data-act="gallery-add" data-entity="project" data-id="${p.id}">${icon('upload')} Add photos</button></div></div>

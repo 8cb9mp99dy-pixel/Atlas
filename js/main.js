@@ -23,6 +23,7 @@ import { tickReminder, addReminderFromText, remindersPanel } from './views/remin
 import { moneyPanel, incomePanel } from './views/money.js';
 import { examPanel } from './views/exam.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
+import { applyListEdit } from './modules/blocks.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
@@ -55,14 +56,14 @@ function ctx() {
 // The chat inside Atlas was removed (1.4.1): forget its API key and chat on this device.
 try { localStorage.removeItem('atlas-claude'); localStorage.removeItem('atlas-claude-chat'); } catch {}
 
-const KEY_ATTRS = ['data-edit', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
+const KEY_ATTRS = ['data-edit', 'data-lst', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
 const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track, .tg-scroll, .world-side';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
   if (!el || el === document.body) return null;
   for (const a of KEY_ATTRS) if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
   const f = el.closest('form[data-form]');
-  if (f && el.name) return `form[data-form="${f.dataset.form}"]${f.dataset.col ? `[data-col="${f.dataset.col}"]` : ''} [name="${el.name}"]`;
+  if (f && el.name) return `form[data-form="${f.dataset.form}"]${f.dataset.col ? `[data-col="${f.dataset.col}"]` : ''}${f.dataset.id ? `[data-id="${CSS.escape(f.dataset.id)}"]` : ''} [name="${el.name}"]`;
   if (el.id) return `#${CSS.escape(el.id)}`;
   if (el.dataset.act) return `[data-act="${el.dataset.act}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}${el.dataset.value ? `[data-value="${CSS.escape(el.dataset.value)}"]` : ''}`;
   return null;
@@ -243,12 +244,12 @@ function renderTop(c) {
       <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
     </form>
     <div class="top-actions">
-      <button type="button" class="icon-btn" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
+      <button type="button" class="icon-btn m-hide" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="exam-btn" href="#/exam" title="Exam mode: a timer and your to-do, nothing else (G E)" aria-label="Exam mode">${icon('graduation-cap')}<span>Exam</span></a>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
-      <a class="icon-btn" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
+      <a class="icon-btn m-hide" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
       <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
-      <button type="button" class="icon-btn disp-btn" data-act="toggle-display" aria-pressed="${displaySize() === 'large'}" title="${displaySize() === 'large' ? 'Large display: bigger cards and text. Click for a small display' : 'Small display. Click for a large display: bigger cards and text'}" aria-label="${displaySize() === 'large' ? 'Large display (click for small)' : 'Small display (click for large)'}">${icon(displaySize() === 'large' ? 'monitor' : 'laptop')}<span class="disp-lbl">${displaySize() === 'large' ? 'Large' : 'Small'}</span></button>
+      <button type="button" class="icon-btn disp-btn m-hide" data-act="toggle-display" aria-pressed="${displaySize() === 'large'}" title="${displaySize() === 'large' ? 'Large display: bigger cards and text. Click for a small display' : 'Small display. Click for a large display: bigger cards and text'}" aria-label="${displaySize() === 'large' ? 'Large display (click for small)' : 'Small display (click for large)'}">${icon(displaySize() === 'large' ? 'monitor' : 'laptop')}<span class="disp-lbl">${displaySize() === 'large' ? 'Large' : 'Small'}</span></button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
       <a class="icon-btn" href="#/settings" title="Settings (G S)" aria-label="Settings">${icon('settings')}</a>
@@ -406,6 +407,7 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.matches('[data-act]') && VALUE_ACT(el)) { actions[el.dataset.act]?.(el, e); scheduleRender(); return; }
   if (el.matches('[data-edit]')) { applyEdit(el); return; }
+  if (el.matches('[data-lst]')) { applyListEdit(el); return; }
   if (el.matches('[data-link]')) {
     const [pid, i, key] = el.dataset.link.split(':');
     const p = store.get('projects', pid);
@@ -432,6 +434,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   // Enter in a one-line field saves it at once.
   if (e.key === 'Enter' && e.target.matches('input[data-edit]')) { e.preventDefault(); applyEdit(e.target); }
+  if (e.key === 'Enter' && e.target.matches('input[data-lst]')) { e.preventDefault(); applyListEdit(e.target); e.target.blur(); }
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('form[data-form]');

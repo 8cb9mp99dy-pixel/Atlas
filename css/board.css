@@ -682,3 +682,54 @@ li.is-completing { animation: rem-away 300ms var(--ease) 600ms both; pointer-eve
 .check-list .rem-inline { width: auto; flex: 1 1 0; min-width: 0; min-height: 1.75rem; border: 0; font-size: .92rem; }
 .check-list .when-btn { flex: none; }
 .pin-body { overflow-x: hidden; }
+
+/* ---- 1.9: This month (no past months; Expected right under the figures) ---- */
+.money-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.375rem; padding: 0; }
+.money-grid > div { padding: 0.4375rem 0.5625rem; display: grid; gap: 0.0625rem; border-radius: 0.75rem; }
+.money-grid .big-num, .money-grid b { font-size: 1.12rem; }
+.money-grid .lbl { font-size: .72rem; }
+.pin[data-pin="money"] .exp-box { margin-top: 0.375rem; padding: 0.4375rem 0.5625rem 0.5rem; border-top: 0; border-radius: 0.75rem; background: var(--card-2); gap: 0.25rem; }
+.pin[data-pin="money"] .expected-line { margin-top: 0.375rem; }
+@container (max-width: 22rem) { .money-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ---- 1.9: To finish (next step you can tick, goal, days left, quick add) ---- */
+.tf-list { gap: 0.375rem; }
+.tf-row { display: grid; gap: 0.125rem; padding-bottom: 0.375rem; border-bottom: 1px solid var(--hairline); }
+.tf-row:last-child { border-bottom: 0; }
+.tf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.5rem; }
+.tf-goal { display: inline-flex; align-items: center; gap: 0.2rem; max-width: 12rem; font-size: .72rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tf-goal .icon { width: 0.75rem; height: 0.75rem; flex: none; }
+.tf-meta .soon { color: var(--warn); font-weight: 600; }
+.tf-meta .late { font-weight: 600; }
+.tf-next { display: flex; align-items: center; gap: 0.4375rem; padding-left: 2.75rem; min-width: 0; font-size: .84rem; }
+.tf-next-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tf-next .ghost { flex: 1; min-width: 0; font-size: .84rem; }
+.tf-tick { flex: none; width: 1.25rem; height: 1.25rem; padding: 0; display: grid; place-items: center; border-radius: 0.375rem; border: 1.5px solid color-mix(in srgb, var(--text) 35%, transparent); background: none; color: transparent; cursor: pointer; }
+.tf-tick .icon { width: 0.8rem; height: 0.8rem; }
+.tf-tick:hover, .tf-tick:focus-visible { color: var(--text); border-color: var(--text); }
+.tf-add { margin-top: 0.375rem; }
+.tf-add .ghost { width: 100%; font-size: .86rem; }
+.pin[data-pin="money"] .pin-body { container-type: inline-size; }
+
+/* ---- 1.9: the iPhone version: a compact top bar, cards that breathe, a short week ---- */
+@media (max-width: 699px) {
+  .topbar { grid-template-columns: auto minmax(0, 1fr); gap: 0.375rem 0.5rem; padding: 0.375rem 0.625rem 0.5rem; padding-top: max(0.375rem, env(safe-area-inset-top)); }
+  .brand { gap: 0.5rem; padding: 0; }
+  .brand img { width: 30px; height: 30px; }
+  .brand-txt { display: none; }
+  .m-hide { display: none !important; }
+  .top-actions { gap: 0.125rem; min-width: 0; }
+  .top-actions .icon-btn, .top-actions .exam-btn { width: 2.375rem; height: 2.375rem; padding: 0; justify-content: center; }
+  .capture { height: 2.75rem; }
+  .cap-types { max-width: 40%; }
+  .board { gap: 0.625rem; padding: 0.625rem 0.625rem 5rem; }
+  .pin { border-radius: 1.125rem; }
+  .pin-head { padding-top: 0.625rem; }
+  .pin-body { padding-left: 0.875rem; padding-right: 0.875rem; }
+  .week li { grid-template-columns: 2.25rem 1fr; gap: 0.5rem; padding: 0.125rem 0; }
+  .wk-day { height: 2.125rem; border-radius: 0.625rem; }
+  .week li.is-empty:not(.is-today) .wk-day { height: 1.625rem; background: none; }
+  .week li.is-empty.is-past { display: none; }
+  .week li.is-empty .wk-items::after { content: '—'; color: var(--muted); opacity: .5; font-size: .8rem; }
+  .tf-next { padding-left: 0; }
+}

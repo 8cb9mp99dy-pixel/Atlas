@@ -6,7 +6,7 @@
 // never show. Atlas's events reach Apple Calendar through the Atlas subscription (Settings).
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { datedItems, byDay, REPEATS } from '../modules/select.js';
+import { datedItems, byDay, REPEATS, realGoals } from '../modules/select.js';
 import { ymd, parseYmd, addDays, addMonths, startOfWeek, fmtDay, fmtDate, DOW_SHORT, MONTH_LONG, MONTH_SHORT } from '../modules/dates.js';
 import { panelShell, field, textarea, select, act, toast, removeWithUndo } from '../modules/ui.js';
 import { styleTools } from '../modules/style.js';
@@ -291,7 +291,7 @@ function dayPanel(items, d) {
 
 /** The inspector: everything about one event, like Apple Calendar's. */
 function inspector(e) {
-  const goals = store.list('goals'); const projects = store.list('projects'); const places = store.list('places');
+  const goals = realGoals(store.getDoc()); const projects = store.list('projects'); const places = store.list('places');
   const colors = store.getDoc().settings.eventColors || {};
   const freq = (e.repeat && e.repeat.freq) || 'none';
   const occ = ui.occ && ui.occ !== e.start && freq !== 'none' ? ui.occ : null;

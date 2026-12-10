@@ -50,6 +50,16 @@ export function toFinish(doc, now = new Date(), staleDays = 14) {
 }
 
 /* ---- Goals ---- */
+/** A goal made by a tap on "New goal" and never filled in: kept out of every list (1.9). */
+export function isDraftGoal(doc, g) {
+  const t = String(g.title || '').trim();
+  if (t && t !== 'New goal') return false;
+  if (g.why || g.notes || g.plan || g.where || g.coverId) return false;
+  if ((g.links || []).length || (g.needs || []).length || (g.sections || []).length) return false;
+  return !alive(doc.milestones).some((m) => m.goalId === g.id);
+}
+/** Goals that are real (not deleted, not an empty draft). */
+export const realGoals = (doc) => alive(doc.goals).filter((g) => !isDraftGoal(doc, g));
 /** 0..1, by the goal's progress mode. pockets = Trackr pockets [{ id, saved, target }]. */
 export function goalProgress(doc, g, pockets = []) {
   if (g.status === 'done') return 1;

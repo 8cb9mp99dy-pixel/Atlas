@@ -204,4 +204,5 @@ export const REVIEW_PIN = {
   },
 };
 
-export const EXTRA_PINS = [WELLNESS_PIN, QUOTE_PIN, REVIEW_PIN];
+// Water & sleep left the board in 1.9 (the user's choice); its page and data stay.
+export const EXTRA_PINS = [QUOTE_PIN, REVIEW_PIN];

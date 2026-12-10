@@ -296,4 +296,5 @@ export const COUNTDOWNS_PIN = {
   },
 };
 
-export const MORE_PINS = [WEATHER_PIN, HABITS_PIN, FOCUS_PIN, COUNTDOWNS_PIN];
+// Countdowns left the board in 1.9 (the user's choice); its page and data stay.
+export const MORE_PINS = [WEATHER_PIN, HABITS_PIN, FOCUS_PIN];

@@ -25,14 +25,12 @@ export const DEFAULT_LAYOUT = {
   news: { x: 0, y: 44, w: 24, h: 13 },
   weather: { x: 0, y: 57, w: 6, h: 17 },
   habits: { x: 6, y: 57, w: 6, h: 17 },
-  focus: { x: 12, y: 57, w: 6, h: 17 },
-  countdowns: { x: 18, y: 57, w: 6, h: 17 },
+  focus: { x: 12, y: 57, w: 12, h: 17 },
   notes: { x: 0, y: 74, w: 24, h: 15 },
   learning: { x: 0, y: 89, w: 12, h: 13 },
   journal: { x: 12, y: 89, w: 12, h: 18 },
-  wellness: { x: 0, y: 107, w: 8, h: 14 },
-  quote: { x: 8, y: 107, w: 8, h: 9 },
-  review: { x: 16, y: 107, w: 8, h: 11 },
+  quote: { x: 0, y: 107, w: 12, h: 9 },
+  review: { x: 12, y: 107, w: 12, h: 11 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */
