@@ -329,7 +329,7 @@ export function settingsPanel(ctx, params) {
     const t = s.appleToken;
     const a = source('apple');
     const n = a.payload ? appleReminders(a.payload).length : 0;
-    body = html`<p>Apple doesn't let web apps read Reminders. A Shortcut on your iPhone or Mac can send them: it runs by itself (every hour, or when you open Reminders) and Atlas shows your open reminders in the Reminders card, marked Apple.</p>
+    body = html`<p>Apple doesn't let web apps read Reminders. A Shortcut on your iPhone or Mac can send them: it runs by itself (each time you close Reminders, and at the times you choose) and Atlas shows your open reminders in the Reminders card, marked Apple.</p>
       <p>Status: <b>${a.status === 'ok' ? `Connected · ${n} reminder${n === 1 ? '' : 's'}` : 'Waiting for the Shortcut'}</b>${a.payload?.updatedAt ? ` · last sent ${ago(a.payload.updatedAt)}` : ''}
         <button type="button" class="btn small" data-act="apple-refresh">${icon('refresh-cw')} Check</button></p>
       ${t ? html`<input class="input mono" readonly value="${t}" aria-label="Key for the Shortcut" onclick="this.select()">
@@ -342,8 +342,8 @@ export function settingsPanel(ctx, params) {
           <li>Shortcuts → <b>+</b> → add <b>Find Reminders</b>: <i>Is Not Completed</i>, sort by Due Date.</li>
           <li><b>Repeat with Each</b> → inside, a <b>Text</b> action: <code>Repeat Item</code> <code>|</code> <code>Due Date</code> (tap it → Date Format: Custom <code>yyyy-MM-dd HH:mm</code>) <code>|</code> <code>List</code>.</li>
           <li>After the repeat: <b>Combine Text</b> (Repeat Results, with New Lines).</li>
-          <li><b>Get Contents of URL</b>: <code>${SUPABASE_URL}/rest/v1/rpc/atlas_apple_push</code>, Method POST, Headers <code>apikey</code> and <code>Authorization</code> = <code>Bearer ${SUPABASE_KEY}</code>, Request Body JSON: <code>token</code> = your key, <code>payload</code> = Dictionary with <code>text</code> = Combined Text.</li>
-          <li>Automation tab → <b>Time of Day</b> every hour (or <b>App</b> → Reminders is closed) → Run Immediately → this Shortcut.</li></ol>
+          <li><b>Get Contents of URL</b>: <code>${SUPABASE_URL}/rest/v1/rpc/atlas_apple_push</code>, Method POST, Headers <code>apikey</code> = <code>${SUPABASE_KEY}</code> and <code>Authorization</code> = <code>Bearer ${SUPABASE_KEY}</code>, Request Body JSON: <code>token</code> = your key, <code>payload</code> = Dictionary with <code>text</code> = Combined Text.</li>
+          <li>Automation tab → <b>App</b> → Reminders, <i>Is Closed</i> → Run Immediately → this Shortcut. Add <b>Time of Day</b> automations (daily, at the times you like) for when you don't open Reminders.</li></ol>
         <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>`;
   } else if (sec === 'backups') {
     if (bk.list == null && !bk.busy) { bk.busy = true; loadBackups().finally(() => { bk.busy = false; document.dispatchEvent(new CustomEvent('atlas:redraw')); }); }
