@@ -47,3 +47,17 @@ test('board: Countdowns and Water & sleep are off the board', () => {
   ok(!PINS.some((p) => p.id === 'countdowns' || p.id === 'wellness'));
   ok(!DEFAULT_LAYOUT.countdowns && !DEFAULT_LAYOUT.wellness);
 });
+
+test('expected income: one line per client, late first, totals added up', async () => {
+  const { expectedByPayer } = await import('../js/modules/money.js');
+  const g = expectedByPayer([
+    { id: 'a', source: 'Studio Nord', amount: 400, date: '2026-12-20', status: 'expected' },
+    { id: 'b', source: ' studio  nord ', amount: 600, date: '2026-12-28', status: 'expected' },
+    { id: 'c', source: 'Demo Corp', amount: 100, date: '2026-12-01', status: 'expected' },
+    { id: 'd', source: 'Demo Corp', amount: 50, status: 'received' },
+    { id: 'e', source: 'Gone Ltd', amount: 70, status: 'expected', deletedAt: '2026-12-02' },
+  ], '2026-12-17');
+  ok(g.length === 2);
+  ok(g[0].name === 'Demo Corp' && g[0].late === 1 && g[0].total === 100);
+  ok(g[1].n === 2 && g[1].total === 1000 && g[1].next === '2026-12-20' && g[1].late === 0);
+});

@@ -18,7 +18,7 @@ import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
 import { appleReminders } from '../modules/applerem.js';
 
-const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Apple Calendar'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['apple-reminders', 'Apple Reminders'], ['blocked', 'Exam weeks'], ['backups', 'Backups'], ['data', 'Data & Trash'], ['about', 'About']];
+const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Calendars'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['apple-reminders', 'Apple Reminders'], ['blocked', 'Exam weeks'], ['backups', 'Backups'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
 const NAMES = { reminders: 'Reminder', goals: 'Goal', milestones: 'Milestone', projects: 'Project', items: 'Card', places: 'Place', events: 'Event', blocked: 'Blocked period', income: 'Income', notes: 'Note', images: 'Photo' };
 
@@ -161,7 +161,7 @@ act('cal-add', async (el) => {
   const f = el.closest('[data-cal-form]');
   const name = f.querySelector('[name="cal-name"]').value.trim() || 'Calendar';
   const url = f.querySelector('[name="cal-url"]').value.trim();
-  if (!calendarUrl(url)) { toast('Paste a webcal:// or https:// link from iCloud, Google or Outlook.'); return; }
+  if (!calendarUrl(url)) { toast('Paste a calendar link: it starts with webcal:// or https://.'); return; }
   const had = store.getDoc().settings.calendars || [];
   const color = CAL_COLOURS.find((c) => !had.some((x) => x.color === c)) || CAL_COLOURS[had.length % CAL_COLOURS.length];
   const cals = [...had, { id: Math.random().toString(36).slice(2, 10), name, url, color }];
@@ -280,11 +280,15 @@ export function settingsPanel(ctx, params) {
   } else if (sec === 'calendars') {
     const cals = s.calendars || [];
     const st = ctx.src('calendars');
-    body = html`<p>Atlas can show your Apple Calendar events on the board and in its calendar (read-only). Apple has no way for a web app to sign in to iCloud, so you share each calendar as a private link, once.</p>
-      <details class="block" open><summary>Get the link (1 minute per calendar)</summary>
-        <p><b>Mac</b>: Calendar → right-click the calendar in the list → Share Calendar… → tick <b>Public Calendar</b> → Done. Right-click again → Share Calendar… → copy the webcal:// link.</p>
-        <p><b>iPhone</b>: Calendar → Calendars → ⓘ next to the calendar → turn on <b>Public Calendar</b> → Share Link… → Copy.</p>
-        <p class="muted small">Only someone with the link can read it. Atlas reads it on its server when you open it, and never changes it. Google and Outlook calendars work the same way (their "secret address in iCal format").</p></details>
+    body = html`<p>Atlas shows the events of any calendar you can subscribe to, on the board and in its calendar (read-only): Apple Calendar, Google, Outlook, Proton, your school or work timetable, a club, a sports schedule… Each one gives a private link once; paste it below.</p>
+      <details class="block" open><summary>Where to find the link</summary>
+        <p><b>Apple Calendar, Mac</b>: right-click the calendar in the list → Share Calendar… → tick <b>Public Calendar</b> → Done. Right-click again → Share Calendar… → copy the webcal:// link.</p>
+        <p><b>Apple Calendar, iPhone</b>: Calendar → Calendars → ⓘ next to the calendar → turn on <b>Public Calendar</b> → Share Link… → Copy.</p>
+        <p><b>Google Calendar</b> (on a computer): ⚙ Settings → click the calendar on the left → Integrate calendar → copy <b>Secret address in iCal format</b>.</p>
+        <p><b>Outlook / Microsoft 365</b>: Settings → Calendar → Shared calendars → Publish a calendar → pick it, "Can view all details" → Publish → copy the <b>ICS</b> link.</p>
+        <p><b>Proton Calendar</b>: Settings → Calendars → the calendar → Share → <b>Share with anyone</b> → Create link → copy it.</p>
+        <p><b>Anything else</b> (a school or university timetable, work rota, team, club, booking site): look for <b>Subscribe</b>, <b>iCal</b>, <b>ICS</b>, <b>Export to calendar</b> or <b>Add to Apple/Google Calendar</b>. Copy the link it gives (right-click → Copy link): it usually starts with webcal:// or ends in .ics. A downloaded .ics file won't stay up to date; the link does.</p>
+        <p class="muted small">Only someone with the link can read it. Atlas reads it on its server and never changes it. Links that point into a private network are refused.</p></details>
       <section class="block"><h4>Linked calendars</h4>
         ${cals.length ? html`<ul class="toggle-list">${cals.map((c) => html`<li class="row-between"><span>${colourPick(c.color || '#636366', { act: 'cal-colour', label: `${c.name} colour`, data: { id: c.id } })} <b>${c.name}</b> <span class="muted tiny">${String(c.url).replace(/^[a-z]+:\/\/([^/]+).*$/, '$1')}</span></span>
           <button type="button" class="btn small btn-danger" data-act="cal-remove" data-id="${c.id}">Unlink</button></li>`)}</ul>
@@ -293,7 +297,7 @@ export function settingsPanel(ctx, params) {
       </section>
       <section class="block" data-cal-form><h4>Link a calendar</h4>
         <div class="form-grid"><label>Name <input class="input" name="cal-name" placeholder="Personal" autocomplete="off"></label>
-        <label class="full">Link <input class="input mono" name="cal-url" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off"></label></div>
+        <label class="full">Link <input class="input mono" name="cal-url" placeholder="webcal://… or https://….ics" autocomplete="off"></label></div>
         <div class="row"><button type="button" class="btn btn-primary" data-act="cal-add">${icon('calendar-sync')} Link this calendar</button></div>
       </section>
       <p class="muted small">Each calendar keeps its colour on the board and in Atlas's calendar. Tap the colour to change it, or the pipette to pick one from the screen.</p>

@@ -5,7 +5,7 @@
 // Deployed with JWT check off (the publishable key is enough to call it); the Atlas secret is the key.
 // @ts-nocheck
 import { trackrSummary, racineSummary, todayIn } from './summaries.js';
-import { icsEvents, calendarUrl } from './icsread.js';
+import { icsEvents, calendarUrl, looksLikeIcs } from './icsread.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL');
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -76,8 +76,9 @@ const ADAPTERS = {
     }
     return { status: 'ok', payload };
   },
-  // Calendars you subscribe to (Apple Calendar's public link, Google, Outlook): read here, so the
-  // browser needs no CORS and the links never leave Atlas's own row.
+  // Calendars you subscribe to (any public .ics / webcal link): read here, so the browser needs no
+  // CORS and the links never leave Atlas's own row. Each redirect is checked again (calendarUrl),
+  // and only the events parsed from a real iCalendar file come back.
   async calendars(ctx) {
     const cals = (ctx.calendars || []).filter((c) => c && c.url && !c.off).slice(0, 8);
     if (!cals.length) return { status: 'not-configured', error: 'No calendar linked. Add one in Settings → Calendars.' };
@@ -85,13 +86,21 @@ const ADAPTERS = {
     const events = []; const errors = [];
     await Promise.all(cals.map(async (c) => {
       const url = calendarUrl(c.url);
-      if (!url) { errors.push(`${c.name || 'A calendar'}: only iCloud, Google and Outlook links are read.`); return; }
+      if (!url) { errors.push(`${c.name || 'A calendar'}: that link can't be read (it must be a public https or webcal link).`); return; }
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { Accept: 'text/calendar' } });
+        let at = url; let res;
+        for (let hop = 0; ; hop++) {
+          res = await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { Accept: 'text/calendar, text/plain;q=0.5', 'User-Agent': 'Atlas calendar reader' } });
+          if (res.status < 300 || res.status >= 400) break;
+          const next = calendarUrl(new URL(res.headers.get('location') || '', at).toString());
+          if (!next || hop >= 4) throw new Error('redirected somewhere Atlas does not read');
+          at = next;
+        }
         if (!res.ok) throw new Error(`${res.status}`);
         const text = (await res.text()).slice(0, 5_000_000);
+        if (!looksLikeIcs(text)) throw new Error('not a calendar file: copy the "subscribe" / iCal link, not the web page');
         for (const e of icsEvents(text, { from, to, tz: ctx.tz, cal: c.id })) events.push({ ...e, calId: c.id, calName: c.name || 'Calendar' });
-      } catch (e) { errors.push(`${c.name || 'A calendar'} could not be read (${String(e.message || e).slice(0, 60)}).`); }
+      } catch (e) { errors.push(`${c.name || 'A calendar'} could not be read (${String(e.message || e).slice(0, 120)}).`); }
     }));
     if (!events.length && errors.length) return { status: 'error', error: errors.join(' ') };
     return { status: 'ok', payload: { events: events.slice(0, 1500), errors } };

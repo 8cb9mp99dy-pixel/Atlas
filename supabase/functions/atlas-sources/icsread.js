@@ -117,13 +117,20 @@ export function icsEvents(text, { from, to, tz = 'Europe/Amsterdam', cal = '', m
   return out.sort((a, b) => a.start.localeCompare(b.start) || String(a.startTime || '').localeCompare(String(b.startTime || ''))).slice(0, max);
 }
 
-/** Only well-known calendar hosts may be read (so the function is no open proxy). webcal:// → https://. */
+/** Any public https calendar link (iCloud, Google, Outlook, Proton, a school or work timetable, a club…).
+ * webcal:// → https://. Never an address on a private network, so the server is no way into one; the
+ * server only returns the events it parsed, never the page, so it is no open proxy either. */
 export function calendarUrl(u) {
-  let s = String(u || '').trim().replace(/^webcals?:\/\//i, 'https://');
+  const s = String(u || '').trim().replace(/^webcals?:\/\//i, 'https://').replace(/^http:\/\//i, 'https://');
   if (!/^https:\/\//i.test(s)) return null;
   try {
     const url = new URL(s);
-    const ok = /(^|\.)icloud\.com$/.test(url.hostname) || /(^|\.)google\.com$/.test(url.hostname) || /(^|\.)(outlook\.live|outlook\.office365|outlook\.office)\.com$/.test(url.hostname);
-    return ok ? url.toString() : null;
+    const h = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (url.username || url.password || (url.port && url.port !== '443')) return null;
+    if (!h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return null; // no bare names, no IP addresses
+    if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|home\.arpa)$/.test(h)) return null;
+    return url.toString();
   } catch { return null; }
 }
+/** True when a body looks like an iCalendar file. */
+export function looksLikeIcs(text) { return /^\s*(\uFEFF)?BEGIN:VCALENDAR/i.test(String(text || '').slice(0, 2000)); }

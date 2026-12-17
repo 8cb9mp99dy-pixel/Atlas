@@ -2,7 +2,7 @@
 // Trackr"); Atlas keeps only what is still expected (invoices not paid yet, payslips to come).
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { fmtMoney, fmtPct, expectedGroups, monthSummary, INCOME_SECTIONS, PAY_METHODS, incomeSection, sectionTotals, siteDomain, parseAmount, incomeVat, incomeAmountPatch, incomeVatToggle, vatByDefault, VAT_RATE } from '../modules/money.js';
+import { fmtMoney, fmtPct, expectedGroups, monthSummary, INCOME_SECTIONS, PAY_METHODS, incomeSection, sectionTotals, expectedByPayer, siteDomain, parseAmount, incomeVat, incomeAmountPatch, incomeVatToggle, vatByDefault, VAT_RATE } from '../modules/money.js';
 import { ymd } from '../modules/dates.js';
 import { thumbUrl, pickImages, addImage } from '../modules/images.js';
 import { fmtDate, fmtMonth } from '../modules/dates.js';
@@ -216,9 +216,7 @@ export function incomePanel(ctx) {
   const sum = (rows) => rows.reduce((s2, i) => s2 + (+i.amount || 0), 0);
   const tl = incomeTimeline(ctx.doc.income, ctx.td);
   const max = Math.max(1, ...tl.map((x) => Math.max(x.got, x.exp)));
-  const payers = {};
-  for (const i of [...g.late, ...g.thisMonth, ...g.later]) { const k = (i.source || 'Unknown').trim(); payers[k] = payers[k] || { name: k, total: 0, n: 0, next: i.date }; payers[k].total += +i.amount || 0; payers[k].n++; }
-  const topPayers = Object.values(payers).sort((a, b2) => b2.total - a.total).slice(0, 6);
+  const topPayers = expectedByPayer(ctx.doc.income, ctx.td).sort((a, b2) => b2.total - a.total).slice(0, 6);
   const secs = sectionTotals(ctx.doc.income);
   const inSec = (rows) => (ui.section === 'all' ? rows : rows.filter((i) => incomeSection(i) === ui.section));
   const gl = { late: inSec(g.late), thisMonth: inSec(g.thisMonth), later: inSec(g.later) };

@@ -1,7 +1,7 @@
 // Every pin on the board. Each one: { id, title, kind, tint, body(ctx), tools(ctx) }.
 // ctx = { doc, now, td (today 'YYYY-MM-DD'), settings, src(id), thumb(id) }.
 import { html, raw, icon } from '../modules/dom.js';
-import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups } from '../modules/money.js';
+import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups, expectedByPayer } from '../modules/money.js';
 import { payerLogo } from '../views/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
 import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips, realGoals } from '../modules/select.js';
@@ -367,17 +367,22 @@ function tripPin(t, ctx) {
   </div>`;
 }
 
-/* Expected income on the money card: total, one line per section, the next payments with logos. */
+/* Expected income on the money card: total, one line per section, then one line per client
+ * (several invoices from the same client are added up, with how many). */
 function expectedHtml(ctx) {
   const g = expectedGroups(ctx.doc.income, ctx.td);
   const secs = sectionTotals(ctx.doc.income);
-  const next = [...g.late, ...g.thisMonth, ...g.later].slice(0, 3);
+  const byPayer = expectedByPayer(ctx.doc.income, ctx.td);
+  const next = byPayer.slice(0, 3);
+  const more = byPayer.length - next.length;
   if (!next.length) return html`<a class="expected-line" href="#/income">${icon('clock')} <span>Nothing expected · <span class="muted">add an invoice or payslip</span></span></a>`;
+  const when = (x) => (x.late ? (x.late === x.n ? 'late' : `${x.late} late`) : x.next ? fmtRelDay(x.next) : '');
   return html`<div class="exp-box">
     <a class="exp-head" href="#/income"><span class="lbl">${icon('clock')} Expected</span><b class="num">${fmtMoney(g.total, { whole: true })}</b></a>
     ${secs.length > 1 ? html`<div class="exp-secs">${secs.map((x) => html`<span title="${x.name}">${icon(x.icon)}<b class="num">${fmtMoney(x.total, { whole: true })}</b></span>`)}</div>` : ''}
-    <ul class="exp-list">${next.map((i) => html`<li class="${i.date && i.date < ctx.td ? 'late' : ''}"><a href="#/income">${payerLogo(ctx.doc, i.source, { size: 'small' })}
-      <span class="exp-who">${i.source || i.description || 'Income'}</span><span class="muted tiny">${i.date ? (i.date < ctx.td ? 'late' : fmtRelDay(i.date)) : ''}</span><b class="num">${fmtMoney(i.amount, { whole: true })}</b></a></li>`)}</ul>
+    <ul class="exp-list">${next.map((x) => html`<li class="${x.late && x.late === x.n ? 'late' : ''}"><a href="#/income" title="${x.name}: ${x.n} payment${x.n > 1 ? 's' : ''}">${payerLogo(ctx.doc, x.name, { size: 'small' })}
+      <span class="exp-who">${x.name}${x.n > 1 ? html` <span class="exp-n">×${x.n}</span>` : ''}</span><span class="muted tiny ${x.late ? 'loss' : ''}">${when(x)}</span><b class="num">${fmtMoney(x.total, { whole: true })}</b></a></li>`)}</ul>
+    ${more > 0 ? html`<a class="exp-more muted tiny" href="#/income">+ ${more} more client${more > 1 ? 's' : ''}</a>` : ''}
   </div>`;
 }
 

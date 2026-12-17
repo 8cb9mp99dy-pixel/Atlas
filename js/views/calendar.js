@@ -129,7 +129,7 @@ function openItem(coll, id, el) {
   if (coll === 'milestones') { const m = store.get('milestones', id); if (m) location.hash = `#/goal/${m.goalId}`; }
   else if (coll === 'projects') location.hash = `#/project/${id}`;
   else if (coll === 'blocked') location.hash = '#/settings/blocked';
-  else if (coll === 'linked') toast(`${el?.dataset.title || 'Event'}${el?.dataset.when ? ` · ${el.dataset.when}` : ''} · from ${el?.dataset.cal || 'Apple Calendar'}. Change it in that calendar.`, { ms: 6000 });
+  else if (coll === 'linked') toast(`${el?.dataset.title || 'Event'}${el?.dataset.when ? ` · ${el.dataset.when}` : ''} · from ${el?.dataset.cal || 'a linked calendar'}. Change it in that calendar.`, { ms: 6000 });
 }
 const q = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const itemAttrs = (i, day, style = '') => raw(` data-act="cal-item" data-cal-item data-coll="${i.ref.coll}" data-id="${q(i.ref.id)}" data-day="${day}" data-title="${q(i.title)}" data-cal="${q(i.calName || '')}" data-when="${hm(i)}" style="${i.color ? `--kc:${safeColour(i.color)};` : ''}${style}"${movable(i) && !narrow() ? ` draggable="true" data-cal-drag="${i.ref.coll}|${q(i.ref.id)}|${i.start}"` : ''}`);
@@ -325,7 +325,7 @@ function inspector(e) {
       ${occ ? html`<button type="button" class="btn small" data-act="cal-skip" data-id="${e.id}" data-day="${occ}">Delete ${fmtDay(occ)} only</button>` : ''}
       <button type="button" class="btn small btn-danger" data-act="cal-delete" data-id="${e.id}">${icon('trash-2')} Delete${freq !== 'none' ? ' all' : ''}</button>
     </div>
-    <p class="muted tiny">Shows in Apple Calendar through your Atlas subscription (Settings → Apple Calendar).</p>
+    <p class="muted tiny">Shows in Apple Calendar through your Atlas subscription (Settings → Calendar feed).</p>
   </aside>`;
 }
 

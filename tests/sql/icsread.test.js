@@ -11,13 +11,17 @@ test('atlas-sources carries the same icsread.js as the app', () => {
   assert.strictEqual(fs.readFileSync(path.join(ROOT, 'supabase/functions/atlas-sources/icsread.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'js/modules/icsread.js'), 'utf8'));
 });
 
-test('calendarUrl: webcal to https, only calendar hosts', async () => {
-  const { calendarUrl } = await mod();
+test('calendarUrl: webcal to https, any public host, never a private one', async () => {
+  const { calendarUrl, looksLikeIcs } = await mod();
   assert.strictEqual(calendarUrl('webcal://p01-caldav.icloud.com/published/2/abc'), 'https://p01-caldav.icloud.com/published/2/abc');
   assert.ok(calendarUrl('https://calendar.google.com/calendar/ical/x/basic.ics'));
-  assert.strictEqual(calendarUrl('https://example.org/a.ics'), null);
-  assert.strictEqual(calendarUrl('http://icloud.com/a'), null);
-  assert.strictEqual(calendarUrl('https://icloud.com.evil.org/a'), null);
+  assert.ok(calendarUrl('https://timetable.example.org/feed/abc.ics'));
+  assert.strictEqual(calendarUrl('http://example.org/a.ics'), 'https://example.org/a.ics');
+  for (const bad of ['https://localhost/a.ics', 'https://127.0.0.1/a', 'https://0x7f.1/a', 'https://[::1]/a', 'https://10.0.0.5/a', 'https://printer.local/a', 'https://intranet/a', 'https://a.example.org:8080/a', 'https://u:p@example.org/a', 'ftp://example.org/a', 'javascript:alert(1)', '']) {
+    assert.strictEqual(calendarUrl(bad), null, bad);
+  }
+  assert.ok(looksLikeIcs('\uFEFFBEGIN:VCALENDAR\r\nEND:VCALENDAR'));
+  assert.ok(!looksLikeIcs('<!doctype html><html>'));
 });
 
 test('all-day, UTC to local, folded lines, cancelled', async () => {

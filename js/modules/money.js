@@ -92,6 +92,22 @@ export function expectedGroups(income, todayYmd) {
   };
 }
 
+/** Expected income per client (same name, any case or spacing): late ones first, then the soonest.
+ * [{ key, name, total, n, next, late, items }] — `next` is the earliest date, `late` how many are past due. */
+export function expectedByPayer(income, todayYmd) {
+  const by = new Map();
+  for (const i of (income || []).filter((x) => !x.deletedAt && x.status === 'expected')) {
+    const name = String(i.source || i.description || 'Income').trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    const g = by.get(key) || { key, name, total: 0, n: 0, next: '', late: 0, items: [] };
+    g.total += +i.amount || 0; g.n++; g.items.push(i);
+    if (i.date && (!g.next || i.date < g.next)) g.next = i.date;
+    if (i.date && i.date < todayYmd) g.late++;
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => (b.late > 0) - (a.late > 0) || String(a.next || '9').localeCompare(String(b.next || '9')) || b.total - a.total);
+}
+
 /* ---- Expected income: sections, ways of being paid, payers' logos ---- */
 export const INCOME_SECTIONS = [['freelance', 'Freelance', 'briefcase'], ['salary', 'Salary', 'building-2'], ['business', 'Business', 'store'], ['other', 'Other', 'coins']];
 export const PAY_METHODS = [['', 'How paid?'], ['bank', 'Bank transfer'], ['paypal', 'PayPal'], ['stripe', 'Stripe'], ['wise', 'Wise'], ['platform', 'Platform (Malt, Upwork…)'], ['cash', 'Cash'], ['card', 'Card / Tikkie'], ['other', 'Other']];
