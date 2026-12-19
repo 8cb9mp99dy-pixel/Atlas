@@ -1,3 +1,6 @@
 node_modules/
 tools/dev/shots/
 .DS_Store
+
+# Graphify (rebuilt each session with: graphify update .)
+graphify-out/
