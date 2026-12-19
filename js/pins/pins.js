@@ -21,13 +21,13 @@ import { wikiImage, nameHue } from '../modules/wikiimg.js';
 import { weather, weatherKind } from '../modules/weather.js';
 import { worldStats, COUNTRY_STATUSES } from '../modules/world.js';
 import { countryRows, countryColours } from '../views/world.js';
-import { appleReminders } from '../modules/applerem.js';
+import { appleReminders, notSentFromAtlas } from '../modules/applerem.js';
 
 /** Under the Reminders card: what the Apple Reminders Shortcut sent (read-only here). */
 function appleLine(ctx) {
   const a = ctx.src('apple');
   if (a.status !== 'ok') return '';
-  const rows = appleReminders(a.payload);
+  const rows = notSentFromAtlas(appleReminders(a.payload), ctx.doc.reminders);
   if (!rows.length) return '';
   const due = rows.filter((r) => r.due && r.due <= ctx.td);
   return html`<a class="apple-line" href="#/reminders">${icon('list-checks')}<span>${rows.length} in Apple Reminders${due.length ? html` · <b>${due.length} due</b>` : ''}</span>${rows[0] ? html`<span class="muted tiny grow-cut">${rows[0].title}</span>` : ''}</a>`;

@@ -61,3 +61,49 @@ test('expected income: one line per client, late first, totals added up', async 
   ok(g[0].name === 'Demo Corp' && g[0].late === 1 && g[0].total === 100);
   ok(g[1].n === 2 && g[1].total === 1000 && g[1].next === '2026-12-20' && g[1].late === 0);
 });
+
+test('apple write: payload checks title, keeps accents and emoji, local ISO date with offset', async () => {
+  const { reminderPayload, localIso } = await import('../js/modules/applewrite.js');
+  let threw = ''; try { reminderPayload({ title: '   ' }); } catch (e) { threw = e.message; }
+  ok(/needs a title/.test(threw));
+  const p = reminderPayload({ title: '  Appeler   Zoé 🎉 & #1 "x"\n', notes: 'ligne 1\r\nligne 2', due: '2026-07-01', time: '18:30', priority: 'high', url: 'javascript:alert(1)' });
+  equal(p.title, 'Appeler Zoé 🎉 & #1 "x"');
+  equal(p.notes, 'ligne 1\nligne 2');
+  ok(/^2026-07-01T18:30:00[+-]\d{2}:\d{2}$/.test(p.due), p.due);
+  const off = -new Date(2026, 6, 1, 18, 30).getTimezoneOffset();
+  equal(p.due.slice(-6), `${off >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(off) / 60)).padStart(2, '0')}:${String(Math.abs(off) % 60).padStart(2, '0')}`);
+  equal(p.priority, 'High'); equal(p.url, ''); equal(p.list, '');
+  ok(localIso('2026-12-20', '').startsWith('2026-12-20T09:00:00'));
+  for (const [d, t] of [['2026-02-30', ''], ['2026-13-01', ''], ['nope', ''], ['2026-12-20', '25:00']]) {
+    let bad = false; try { localIso(d, t); } catch { bad = true; } ok(bad, `${d} ${t}`);
+  }
+  equal(reminderPayload({ title: 'x', priority: 'normal' }).priority, '');
+  const long = reminderPayload({ title: '😀'.repeat(400) });
+  equal(Array.from(long.title).length, 250);
+  ok(!long.title.includes('\uFFFD'));
+});
+
+test('apple write: one JSON text in the link, keys as the shortcut reads them, callbacks back to Atlas', async () => {
+  const { reminderPayload, shortcutUrl, KEYS, shortcutError, SHORTCUT_NAME } = await import('../js/modules/applewrite.js');
+  const p = reminderPayload({ title: 'Café & co #2 ?=%', notes: 'a\nb', list: 'Perso', url: 'https://example.org/#/reminders/abc' });
+  const u = shortcutUrl(p, { returnTo: 'https://example.org/Atlas/#/reminders/abc' });
+  ok(u.startsWith('shortcuts://x-callback-url/run-shortcut?name=Add%20Reminder&input=text&text='));
+  const q = new URLSearchParams(u.split('?').slice(1).join('?'));
+  equal(q.get('name'), SHORTCUT_NAME);
+  const back = JSON.parse(q.get('text'));
+  equal(JSON.stringify(Object.keys(back)), JSON.stringify(KEYS));
+  equal(back.title, 'Café & co #2 ?=%'); equal(back.notes, 'a\nb'); equal(back.list, 'Perso');
+  equal(q.get('x-success'), 'https://example.org/Atlas/#/reminders/abc?apple=added');
+  equal(q.get('x-error'), 'https://example.org/Atlas/#/reminders/abc?apple=error');
+  ok(!/[ \n"&#]/.test(u.slice(u.indexOf('text=') + 5, u.indexOf('&x-success'))));
+  ok(shortcutUrl(p).startsWith('shortcuts://run-shortcut?'));
+  ok(/isn't on this device/.test(shortcutError("Couldn't find shortcut")));
+  ok(/may not use Reminders/.test(shortcutError('Shortcuts does not have permission to access Reminders')));
+});
+
+test('apple read-back: a reminder sent from Atlas is not listed twice', async () => {
+  const { notSentFromAtlas } = await import('../js/modules/applerem.js');
+  const rows = [{ title: 'Call  Tom' }, { title: 'Buy milk' }];
+  const atlas = [{ title: 'call tom', appleSentAt: '2026-12-19T10:00:00Z', status: 'open' }, { title: 'Buy milk', status: 'open' }];
+  equal(notSentFromAtlas(rows, atlas).map((r) => r.title).join(','), 'Buy milk');
+});

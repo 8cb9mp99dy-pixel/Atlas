@@ -28,3 +28,11 @@ export function appleReminders(payload) {
     .filter((r) => { const k = `${r.title}|${r.due}|${r.time}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.time || '99').localeCompare(String(b.time || '99')));
 }
+
+/** Leaves out the Apple reminders that Atlas sent itself (1.9.4: same title as an open Atlas
+ * reminder with appleSentAt), so one reminder isn't listed twice. */
+const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+export function notSentFromAtlas(rows, atlasReminders) {
+  const sent = new Set((atlasReminders || []).filter((r) => r && !r.deletedAt && r.appleSentAt && r.status !== 'done').map((r) => norm(r.title)));
+  return sent.size ? rows.filter((x) => !sent.has(norm(x.title))) : rows;
+}

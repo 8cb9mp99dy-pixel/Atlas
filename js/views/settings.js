@@ -17,6 +17,7 @@ import { deleteVideo } from '../modules/media.js';
 import { VERSION } from '../modules/version.js';
 import { calendarUrl } from '../modules/icsread.js';
 import { appleReminders } from '../modules/applerem.js';
+import { addReminder as addAppleReminder, isAppleDevice, SHORTCUT_NAME } from '../modules/applewrite.js';
 
 const SECTIONS = [['look', 'Look'], ['board', 'Pins'], ['devices', 'Devices'], ['connections', 'Connections'], ['calendars', 'Calendars'], ['feed', 'Calendar feed'], ['claude', 'Claude'], ['hybrid', 'Hybrid'], ['apple-reminders', 'Apple Reminders'], ['blocked', 'Exam weeks'], ['backups', 'Backups'], ['data', 'Data & Trash'], ['about', 'About']];
 const ui = { section: 'look', showSecret: false };
@@ -75,6 +76,12 @@ act('apple-make', async () => { try { await makeLinkKey('apple', 'appleToken'); 
 act('apple-copy', async () => { try { await navigator.clipboard.writeText(store.getDoc().settings.appleToken); toast('Key copied.'); } catch { toast('Select the key and copy it.'); } });
 act('apple-off', async () => { try { await dropLinkKey('apple', 'appleToken'); toast('Apple Reminders disconnected.'); } catch (e) { toast(e.message); } });
 act('apple-refresh', () => refreshSources('apple'));
+act('apple-list', (el) => store.setSettings({ appleList: String(el.value || '').trim().slice(0, 100) }));
+act('apple-test', async () => {
+  const back = `${location.origin}${location.pathname}#/reminders`;
+  const res = await addAppleReminder({ title: 'Atlas test ✓ é ç ü & # "quotes"', notes: 'Sent from Atlas.\nYou can delete this one.', due: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: '09:00', list: store.getDoc().settings.appleList || '', priority: 'low', url: back }, { returnTo: back });
+  if (res.copied) toast('Copied. Shortcuts only exists on iPhone, iPad and Mac.');
+});
 /** What to give Hybrid's Claude Code: everything it needs to send Atlas its summary. */
 function hybridPrompt(token) {
   return `Connect Hybrid to Atlas (my life dashboard). Atlas only needs a small JSON summary of my training, sent with an HTTP POST each time a session is logged or changed (and once a day). Don't change anything else in Hybrid.
@@ -348,7 +355,22 @@ export function settingsPanel(ctx, params) {
           <li>After the repeat: <b>Combine Text</b> (Repeat Results, with New Lines).</li>
           <li><b>Get Contents of URL</b>: <code>${SUPABASE_URL}/rest/v1/rpc/atlas_apple_push</code>, Method POST, Headers <code>apikey</code> = <code>${SUPABASE_KEY}</code> and <code>Authorization</code> = <code>Bearer ${SUPABASE_KEY}</code>, Request Body JSON: <code>token</code> = your key, <code>payload</code> = Dictionary with <code>text</code> = Combined Text.</li>
           <li>Automation tab → <b>App</b> → Reminders, <i>Is Closed</i> → Run Immediately → this Shortcut. Add <b>Time of Day</b> automations (daily, at the times you like) for when you don't open Reminders.</li></ol>
-        <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>`;
+        <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>
+      <section class="block"><h4>${icon('list-checks')} Add to Apple Reminders from Atlas</h4>
+        <p>Each Atlas reminder has <b>Send to Apple Reminders</b> (tap ⋯ on it). Atlas opens the Shortcuts app for a moment, a shortcut adds the reminder, and Shortcuts comes back to Atlas. iCloud then shows it on your iPhone, iPad and Mac. It can't happen silently in the background: Apple gives web apps no other way in.</p>
+        <p><b>Build the shortcut once on each device you send from</b> (or once, if Shortcuts syncs through iCloud). Its name must be exactly <code>${SHORTCUT_NAME}</code>.</p>
+        <ol class="steps">
+          <li>Shortcuts → <b>+</b>. Name it <code>${SHORTCUT_NAME}</code>. Tap ⓘ (Mac: the Details panel on the right) and set what it receives to <b>Text</b> only.</li>
+          <li>Add <b>Get Dictionary from Input</b> (Shortcut Input).</li>
+          <li>Add six <b>Get Dictionary Value</b> actions, one per key: <code>title</code>, <code>notes</code>, <code>due</code>, <code>list</code>, <code>priority</code>, <code>url</code>. Tap each result and <b>Rename</b> it to the same word.</li>
+          <li>Add <b>If</b>: <code>list</code> <i>has any value</i>.</li>
+          <li>Inside If: <b>Add New Reminder</b> → title = <code>title</code>, List = <code>list</code>. Show More: Notes = <code>notes</code>, Remind Me At = <code>due</code>, Priority = <code>priority</code>, URL = <code>url</code>.</li>
+          <li>Under <b>Otherwise</b>: the same <b>Add New Reminder</b> but leave List as is (your default list).</li>
+          <li>Optional, after End If: <b>Show Notification</b> "Reminder added".</li>
+          <li>Run it once from Atlas (button below) and tap <b>Allow</b> when Shortcuts asks to use Reminders.</li></ol>
+        <label class="full">List in Apple Reminders <input class="input" type="text" data-act="apple-list" value="${s.appleList || ''}" placeholder="Empty = your default list" autocomplete="off"></label>
+        <div class="row"><button type="button" class="btn btn-primary" data-act="apple-test">${icon('send')} ${isAppleDevice() ? 'Send a test reminder' : 'Copy a test reminder'}</button></div>
+        <p class="muted small">Sent: title, notes, the due date and time, the list, the priority and a link back to the reminder in Atlas, as one JSON text (keys title, notes, due, list, priority, url). Nothing goes through a server. A reminder with only a date is set for 09:00, because Shortcuts needs a time. A list name that doesn't exist in Reminders makes the shortcut stop with an error.</p></section>`;
   } else if (sec === 'backups') {
     if (bk.list == null && !bk.busy) { bk.busy = true; loadBackups().finally(() => { bk.busy = false; document.dispatchEvent(new CustomEvent('atlas:redraw')); }); }
     body = html`<section class="block"><h4>A copy a day, in the cloud</h4>

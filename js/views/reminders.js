@@ -5,7 +5,8 @@ import * as store from '../modules/store.js';
 import { emojiBtn, rc } from '../modules/style.js';
 import { reminderBuckets, realGoals } from '../modules/select.js';
 import { linksBlock } from '../modules/blocks.js';
-import { appleReminders } from '../modules/applerem.js';
+import { appleReminders, notSentFromAtlas } from '../modules/applerem.js';
+import { addReminder as addAppleReminder, isAppleDevice, shortcutError } from '../modules/applewrite.js';
 import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
 
@@ -94,6 +95,32 @@ export function addReminderFromText(text, extra = {}) {
   return store.add('reminders', { title: p.title, due: p.date, time: p.time, allDay: !p.time, priority: 'normal', status: 'open', recurrence: { freq: 'none', interval: 1 }, tags: [], notes: '', ...extra });
 }
 
+/* Send to Apple Reminders (1.9.4): the Shortcuts app adds it there, iCloud carries it to every
+ * Apple device, and Shortcuts comes back to this reminder with ?apple=added|cancelled|error. */
+const atlasLink = (id) => `${location.origin}${location.pathname}#/reminders/${id}`;
+act('rem-apple', async (el) => {
+  const r = store.get('reminders', el.dataset.id);
+  if (!r) return;
+  const res = await addAppleReminder({
+    title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '',
+    list: store.getDoc().settings.appleList || '', priority: r.priority || '', url: atlasLink(r.id),
+  }, { returnTo: atlasLink(r.id) });
+  if (res.copied) toast('Copied. Apple Reminders can only be reached from an iPhone, iPad or Mac: paste it there.');
+});
+/** Shortcuts came back: note it on the reminder (so its Apple copy isn't listed twice) and say how it went. */
+function appleCallback(query, id) {
+  const v = query.apple; const msg = query.errorMessage;
+  delete query.apple; delete query.errorMessage;
+  if (!v) return;
+  setTimeout(() => {
+    if (v === 'added') {
+      if (id && store.get('reminders', id)) store.update('reminders', id, { appleSentAt: new Date().toISOString() });
+      toast('Added to Apple Reminders. iCloud shows it on your other devices within a minute.');
+    } else if (v === 'cancelled') toast('Cancelled: nothing was added to Apple Reminders.');
+    else toast(shortcutError(msg), { ms: 12000 });
+  }, 0);
+}
+
 act('rem-view', (el) => { ui.view = el.dataset.value; ui.open = null; });
 act('rem-tag', (el) => { ui.tag = ui.tag === el.dataset.value ? '' : el.dataset.value; });
 act('rem-open', (el) => { ui.open = ui.open === el.dataset.id ? null : el.dataset.id; });
@@ -113,6 +140,7 @@ act('rem-repeat', (el) => {
 
 export function remindersPanel(ctx, params, query) {
   if (query.view) { ui.view = query.view; delete query.view; }
+  if (query.apple) appleCallback(query, params[0]);
   if (params[0] && ui.open !== params[0]) {
     const r = store.get('reminders', params[0]);
     if (r) { ui.open = r.id; ui.view = r.status === 'done' ? 'done' : !r.due ? 'nodate' : r.due < ctx.td ? 'overdue' : r.due === ctx.td ? 'today' : 'upcoming'; }
@@ -151,10 +179,15 @@ export function remindersPanel(ctx, params, query) {
         <label>Colour ${colourPick(r.color || '#E5533D', { act: 'rec-colour', label: 'Reminder colour', data: { coll: 'reminders', id: r.id } })}</label>
         <label class="full">Notes ${textarea('reminders', r, 'notes', { placeholder: 'Notes', rows: 2 })}</label>
         <div class="full">${linksBlock('reminders', r, { hint: 'Paste a link for this reminder' })}</div>
+        <div class="full row apple-send">${isAppleDevice()
+          ? html`<button type="button" class="btn small" data-act="rem-apple" data-id="${r.id}">${icon('list-checks')} ${r.appleSentAt ? 'Send to Apple Reminders again' : 'Send to Apple Reminders'}</button>`
+          : html`<button type="button" class="btn small" data-act="rem-apple" data-id="${r.id}">${icon('copy')} Copy for Apple Reminders</button>`}
+          <span class="muted tiny">${r.appleSentAt ? `Sent ${fmtRelDay(r.appleSentAt.slice(0, 10))}` : isAppleDevice() ? 'Opens Shortcuts for a moment, then comes back.' : 'Shortcuts only exists on iPhone, iPad and Mac.'}</span></div>
       </div>` : ''}
     </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
   const apple = ctx.src('apple');
-  const ar = apple.status === 'ok' ? appleReminders(apple.payload) : [];
+  // A reminder sent from here comes back in the Shortcut's list: show it once, as Atlas's.
+  const ar = notSentFromAtlas(apple.status === 'ok' ? appleReminders(apple.payload) : [], store.list('reminders'));
   const appleBlock = ar.length ? html`<section class="block apple-rem"><div class="block-head"><h4>${icon('list-checks')} From Apple Reminders <span class="muted">${ar.length}</span></h4><span class="muted tiny">tick them in the Reminders app</span></div>
     <ul class="apple-list">${ar.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}"><span class="apple-dot" aria-hidden="true"></span><span class="grow">${r.title}${r.list ? html` <span class="muted tiny">· ${r.list}</span>` : ''}</span>${r.due ? html`<span class="due tiny">${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}</span>` : ''}</li>`)}</ul></section>` : '';
   body = html`${body}${appleBlock}`;

@@ -1,0 +1,7 @@
+node_modules/
+answers/
+assets/vendor/
+*.min.js
+*.png
+*.jpg
+tests/fixtures/
