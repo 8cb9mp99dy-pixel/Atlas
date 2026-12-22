@@ -51,5 +51,5 @@ wf = {
   'WFWorkflowTypes': [],
   'WFQuickActionSurfaces': [],
 }
-with open(sys.argv[1], 'wb') as f: plistlib.dump(wf, f, fmt=plistlib.FMT_BINARY)
+with open(sys.argv[1], 'wb') as f: plistlib.dump(wf, f, fmt=plistlib.FMT_XML)
 print(len(A), 'actions')
