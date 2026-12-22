@@ -22,9 +22,12 @@ def add(with_list, with_due):
     p = {'UUID': U(), 'WFCalendarItemTitle': tok([(V['title'], 'title')]),
          'WFCalendarItemNotes': tok([(V['notes'], 'notes'), '\n', (V['url'], 'url')])}
     if with_list: p['WFCalendarItemCalendar'] = {'Value': {'OutputName': 'list', 'OutputUUID': V['list'], 'Type': 'ActionOutput'}, 'WFSerializationType': 'WFTextTokenAttachment'}
+    # Current Shortcuts (iOS 17+/macOS 14+): WFAlertEnabled "Alert"/"No Alert" (the old WFCalendarItemAlert is ignored).
     if with_due:
-        p['WFCalendarItemAlert'] = True; p['WFAlertTrigger'] = 'At Time'
+        p['WFAlertEnabled'] = 'Alert'; p['WFAlertTrigger'] = 'At Time'
         p['WFAlertCustomTime'] = tok([(V['due'], 'due')])
+    else:
+        p['WFAlertEnabled'] = 'No Alert'
     act('is.workflow.actions.addnewreminder', p)
 def if_has(var, then, other):
     g = U()
