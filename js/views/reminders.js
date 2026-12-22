@@ -182,12 +182,12 @@ export function remindersPanel(ctx, params, query) {
         <div class="full row apple-send">${isAppleDevice()
           ? html`<button type="button" class="btn small" data-act="rem-apple" data-id="${r.id}">${icon('list-checks')} ${r.appleSentAt ? 'Send to Apple Reminders again' : 'Send to Apple Reminders'}</button>`
           : html`<button type="button" class="btn small" data-act="rem-apple" data-id="${r.id}">${icon('copy')} Copy for Apple Reminders</button>`}
-          <span class="muted tiny">${r.appleSentAt ? `Sent ${fmtRelDay(r.appleSentAt.slice(0, 10))}` : isAppleDevice() ? 'Opens Shortcuts for a moment, then comes back.' : 'Shortcuts only exists on iPhone, iPad and Mac.'}</span></div>
+          <span class="muted tiny">${(ctx.src('apple').payload?.sent || []).includes(r.id) ? 'In Apple Reminders (sent automatically)' : r.appleSentAt ? `Sent ${fmtRelDay(r.appleSentAt.slice(0, 10))}` : isAppleDevice() ? 'Opens Shortcuts for a moment, then comes back.' : 'Shortcuts only exists on iPhone, iPad and Mac.'}</span></div>
       </div>` : ''}
     </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
   const apple = ctx.src('apple');
   // A reminder sent from here comes back in the Shortcut's list: show it once, as Atlas's.
-  const ar = notSentFromAtlas(apple.status === 'ok' ? appleReminders(apple.payload) : [], store.list('reminders'));
+  const ar = notSentFromAtlas(apple.status === 'ok' ? appleReminders(apple.payload) : [], store.list('reminders'), apple.payload?.sent);
   const appleBlock = ar.length ? html`<section class="block apple-rem"><div class="block-head"><h4>${icon('list-checks')} From Apple Reminders <span class="muted">${ar.length}</span></h4><span class="muted tiny">tick them in the Reminders app</span></div>
     <ul class="apple-list">${ar.map((r) => html`<li class="${r.due && r.due < ctx.td ? 'late' : ''}"><span class="apple-dot" aria-hidden="true"></span><span class="grow">${r.title}${r.list ? html` <span class="muted tiny">· ${r.list}</span>` : ''}</span>${r.due ? html`<span class="due tiny">${fmtRelDay(r.due)}${r.time ? ` ${r.time}` : ''}</span>` : ''}</li>`)}</ul></section>` : '';
   body = html`${body}${appleBlock}`;

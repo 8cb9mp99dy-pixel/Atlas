@@ -27,7 +27,7 @@ import { appleReminders, notSentFromAtlas } from '../modules/applerem.js';
 function appleLine(ctx) {
   const a = ctx.src('apple');
   if (a.status !== 'ok') return '';
-  const rows = notSentFromAtlas(appleReminders(a.payload), ctx.doc.reminders);
+  const rows = notSentFromAtlas(appleReminders(a.payload), ctx.doc.reminders, a.payload?.sent);
   if (!rows.length) return '';
   const due = rows.filter((r) => r.due && r.due <= ctx.td);
   return html`<a class="apple-line" href="#/reminders">${icon('list-checks')}<span>${rows.length} in Apple Reminders${due.length ? html` · <b>${due.length} due</b>` : ''}</span>${rows[0] ? html`<span class="muted tiny grow-cut">${rows[0].title}</span>` : ''}</a>`;

@@ -115,9 +115,10 @@ const ADAPTERS = {
   // Apple Reminders: an iPhone/Mac Shortcut pushes the open reminders with its own key
   // (atlas_apple_push, 006_atlas_apple_reminders.sql); the browser reads the lines (applerem.js).
   async apple(ctx) {
+    // 1.9.6: also which Atlas reminders the iPhone already pulled into Reminders (atlas_apple_pull).
     const row = await rpc('atlas_apple_get', { secret: ctx.secret });
-    if (!row || !row.payload) return { status: 'not-connected', error: 'The Shortcut has not sent anything yet.' };
-    return { status: 'ok', payload: { ...row.payload, connected: true, updatedAt: row.updated_at } };
+    if (!row || (!row.payload && !(row.sent || []).length)) return { status: 'not-connected', error: 'The Shortcut has not sent anything yet.' };
+    return { status: 'ok', payload: { ...(row.payload || {}), connected: true, updatedAt: row.updated_at, sent: row.sent || [], pulledAt: row.pulledAt || null } };
   },
 };
 

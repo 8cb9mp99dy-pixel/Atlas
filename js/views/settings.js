@@ -76,6 +76,11 @@ act('apple-make', async () => { try { await makeLinkKey('apple', 'appleToken'); 
 act('apple-copy', async () => { try { await navigator.clipboard.writeText(store.getDoc().settings.appleToken); toast('Key copied.'); } catch { toast('Select the key and copy it.'); } });
 act('apple-off', async () => { try { await dropLinkKey('apple', 'appleToken'); toast('Apple Reminders disconnected.'); } catch (e) { toast(e.message); } });
 act('apple-refresh', () => refreshSources('apple'));
+act('apple-auto', (el) => {
+  const on = el.dataset.value === 'on';
+  store.setSettings({ appleAutoSync: on, atlasUrl: `${location.origin}${location.pathname}` });
+  toast(on ? 'On. Your open Atlas reminders go to Apple Reminders the next time the shortcut runs on your iPhone.' : 'Off. Atlas reminders stay in Atlas.');
+});
 act('apple-list', (el) => store.setSettings({ appleList: String(el.value || '').trim().slice(0, 100) }));
 act('apple-test', async () => {
   const back = `${location.origin}${location.pathname}#/reminders`;
@@ -356,6 +361,17 @@ export function settingsPanel(ctx, params) {
           <li><b>Get Contents of URL</b>: <code>${SUPABASE_URL}/rest/v1/rpc/atlas_apple_push</code>, Method POST, Headers <code>apikey</code> = <code>${SUPABASE_KEY}</code> and <code>Authorization</code> = <code>Bearer ${SUPABASE_KEY}</code>, Request Body JSON: <code>token</code> = your key, <code>payload</code> = Dictionary with <code>text</code> = Combined Text.</li>
           <li>Automation tab → <b>App</b> → Reminders, <i>Is Closed</i> → Run Immediately → this Shortcut. Add <b>Time of Day</b> automations (daily, at the times you like) for when you don't open Reminders.</li></ol>
         <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>
+      <section class="block"><h4>${icon('refresh-cw')} Atlas reminders in Apple Reminders, automatically</h4>
+        <p>Your iPhone picks up the new Atlas reminders by itself and adds them to Reminders, with no window: each time a Shortcuts automation runs (when you open Reminders, and at the times you choose). iCloud then shows them on your Mac and iPad. Each Atlas reminder is sent once; changing or ticking it later in Atlas doesn't change the Apple copy.</p>
+        <p>Status: <b>${s.appleAutoSync ? 'On' : 'Off'}</b>${(a.payload?.sent || []).length ? ` · ${a.payload.sent.length} sent${a.payload.pulledAt ? `, last ${ago(a.payload.pulledAt)}` : ''}` : ''}
+          <button type="button" class="btn small ${s.appleAutoSync ? '' : 'btn-primary'}" data-act="apple-auto" data-value="${s.appleAutoSync ? 'off' : 'on'}">${s.appleAutoSync ? 'Turn off' : 'Turn on'}</button></p>
+        <ol class="steps">
+          <li>Make the key above if you haven't (the same key as the list Atlas reads), and <b>Copy the key</b>.</li>
+          <li>On your Mac, in <b>Terminal</b>, paste this line and press Enter. It installs the shortcut <b>Atlas to Reminders</b> (with iCloud on for Shortcuts it reaches your iPhone too). When it asks, paste the key.
+            <input class="input mono" readonly onclick="this.select()" aria-label="Terminal command" value="${`cd ~/Desktop && curl -fsSLo atlas-unsigned.shortcut '${location.origin}${location.pathname}assets/shortcuts/Atlas-to-Reminders.shortcut' && rm -f 'Atlas to Reminders.shortcut' && shortcuts sign --mode anyone --input atlas-unsigned.shortcut --output 'Atlas to Reminders.shortcut' && rm atlas-unsigned.shortcut && open 'Atlas to Reminders.shortcut'`}"></li>
+          <li>On your <b>iPhone</b>: Shortcuts → <b>Automation</b> → <b>+</b> → <b>App</b> → Reminders → <i>Is Opened</i> → <b>Run Immediately</b> → <b>Atlas to Reminders</b>. Add a <b>Time of Day</b> automation too (daily, e.g. 8:00 and 18:00), same shortcut, Run Immediately.</li>
+          <li>Turn it on here. To try it now, run <b>Atlas to Reminders</b> once in Shortcuts.</li></ol>
+      </section>
       <section class="block"><h4>${icon('list-checks')} Add to Apple Reminders from Atlas</h4>
         <p>Each Atlas reminder has <b>Send to Apple Reminders</b> (tap ⋯ on it). Atlas opens the Shortcuts app for a moment, a shortcut adds the reminder, and Shortcuts comes back to Atlas. iCloud then shows it on your iPhone, iPad and Mac. It can't happen silently in the background: Apple gives web apps no other way in.</p>
         <details class="block" open><summary><b>Ready-made shortcut (1 minute, on your Mac)</b></summary>
