@@ -358,7 +358,11 @@ export function settingsPanel(ctx, params) {
         <p class="muted small">It answers {"ok":true}. Only titles, due dates and list names are sent. The key can only send this list: it can't read anything.</p></section>
       <section class="block"><h4>${icon('list-checks')} Add to Apple Reminders from Atlas</h4>
         <p>Each Atlas reminder has <b>Send to Apple Reminders</b> (tap ⋯ on it). Atlas opens the Shortcuts app for a moment, a shortcut adds the reminder, and Shortcuts comes back to Atlas. iCloud then shows it on your iPhone, iPad and Mac. It can't happen silently in the background: Apple gives web apps no other way in.</p>
-        <p><b>Build the shortcut once on each device you send from</b> (or once, if Shortcuts syncs through iCloud). Its name must be exactly <code>${SHORTCUT_NAME}</code>.</p>
+        <details class="block" open><summary><b>Ready-made shortcut (1 minute, on your Mac)</b></summary>
+          <p>Open <b>Terminal</b> on your Mac, paste this line and press Enter. It downloads the shortcut, signs it with your Apple ID (Apple requires it) and opens it: click <b>Add Shortcut</b>. With iCloud on for Shortcuts it also appears on your iPhone and iPad.</p>
+          <input class="input mono" readonly onclick="this.select()" aria-label="Terminal command" value="${`cd ~/Downloads && curl -fsSLo atlas-unsigned.shortcut '${location.origin}${location.pathname}assets/shortcuts/Add-Reminder.shortcut' && shortcuts sign --mode anyone --input atlas-unsigned.shortcut --output 'Add Reminder.shortcut' && open 'Add Reminder.shortcut'`}">
+          <p class="muted small">Needs macOS 12 or later. The ready-made one adds the title, notes (with the link back to Atlas), the date and time and the list; it leaves priority out.</p></details>
+        <p><b>Or build it yourself, once on each device you send from</b> (or once, if Shortcuts syncs through iCloud). Its name must be exactly <code>${SHORTCUT_NAME}</code>.</p>
         <ol class="steps">
           <li>Shortcuts → <b>+</b>. Name it <code>${SHORTCUT_NAME}</code>. Tap ⓘ (Mac: the Details panel on the right) and set what it receives to <b>Text</b> only.</li>
           <li>Add <b>Get Dictionary from Input</b> (Shortcut Input).</li>
