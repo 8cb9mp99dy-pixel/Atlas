@@ -4,3 +4,6 @@ tools/dev/shots/
 
 # Graphify (rebuilt each session with: graphify update .)
 graphify-out/
+
+# Design studio (2.0 Phase 2): mockups with invented data, opened locally
+studio/
