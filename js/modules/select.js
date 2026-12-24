@@ -185,18 +185,69 @@ export function placeOfTheDay(doc, todayYmd) {
 }
 
 /* ---- Search (palette) ---- */
-export function searchAll(doc, q) {
-  const s = q.trim().toLowerCase();
-  if (!s) return [];
-  const hit = (...xs) => xs.some((x) => String(x || '').toLowerCase().includes(s));
+/* ---- Search (2.0): accents and capitals ignored, words in any order, titles first ---- */
+/** "Vélo  Été" → "velo ete". */
+export const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Pure: [{ t, m }] pieces of `text`, m = true where a word of `q` matches (accents ignored). */
+export function highlightParts(text, q) {
+  const t = String(text || ''); const words = fold(q).split(' ').filter((w) => w.length > 0);
+  if (!words.length || !t) return [{ t, m: false }];
+  // Fold character by character so positions line up with the original text.
+  const chars = [...t]; const folded = chars.map((c) => fold(c) || c.toLowerCase());
+  const flat = folded.join(''); const map = []; folded.forEach((f, i) => { for (let k = 0; k < f.length; k++) map.push(i); });
+  const on = new Array(chars.length).fill(false);
+  for (const w of words) { let at = flat.indexOf(w); while (at >= 0) { for (let k = at; k < at + w.length; k++) on[map[k]] = true; at = flat.indexOf(w, at + w.length); } }
   const out = [];
-  for (const r of alive(doc.reminders)) if (hit(r.title, r.notes, (r.tags || []).join(' '))) out.push({ kind: 'Reminder', title: r.title, route: `reminders/${r.id}` });
-  for (const g of alive(doc.goals)) if (hit(g.title, g.why, g.notes)) out.push({ kind: 'Goal', title: g.title, route: `goal/${g.id}` });
-  for (const p of alive(doc.projects)) if (hit(p.title, p.description)) out.push({ kind: 'Project', title: p.title, route: `project/${p.id}` });
-  for (const i of alive(doc.items)) if (hit(i.title)) out.push({ kind: 'Card', title: i.title, route: `project/${i.projectId}` });
-  for (const p of alive(doc.places)) if (hit(p.name, p.city, p.country, p.notes)) out.push({ kind: 'Place', title: p.name, route: `place/${p.id}` });
-  for (const e of alive(doc.events)) if (hit(e.title, e.notes)) out.push({ kind: 'Event', title: e.title, route: `calendar/${e.start}` });
-  for (const n of alive(doc.notes)) if (hit(n.text)) out.push({ kind: 'Note', title: n.text.split('\n')[0].slice(0, 60), route: `note/${n.id}` });
-  for (const i of alive(doc.income)) if (hit(i.source, i.description, i.invoiceNumber)) out.push({ kind: 'Income', title: `${i.source || ''} ${i.description || ''}`.trim(), route: 'money' });
-  return out.slice(0, 30);
+  chars.forEach((c, i) => { const last = out[out.length - 1]; if (last && last.m === on[i]) last.t += c; else out.push({ t: c, m: on[i] }); });
+  return out;
+}
+/** A short bit of `body` around the first matching word. */
+function snippet(body, words) {
+  const b = String(body || '').replace(/\s+/g, ' ').trim(); if (!b) return '';
+  const f = fold(b); let at = -1; for (const w of words) { const i = f.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i; }
+  if (at < 0) return '';
+  const from = Math.max(0, at - 30); return `${from ? '…' : ''}${b.slice(from, from + 90)}${from + 90 < b.length ? '…' : ''}`;
+}
+const sel = (s) => s; // a CSS selector of the element to show on the page (see main.js → flashTarget)
+/** Every match of `q` across Atlas, best first: [{ kind, title, route, hl, sub, score }]. */
+export function searchAll(doc, q, { limit = 40 } = {}) {
+  const words = fold(q).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const out = [];
+  const add = (kind, title, body, route, hl = '') => {
+    const ft = fold(title); const all = `${ft} ${fold(body)}`;
+    if (!words.every((w) => all.includes(w))) return;
+    let score = 0;
+    if (words.every((w) => ft.includes(w))) score += 10;
+    if (ft.startsWith(words[0])) score += 5;
+    for (const w of words) if (ft.includes(w)) score += 2;
+    if (ft === words.join(' ')) score += 8;
+    const sub = words.every((w) => ft.includes(w)) ? '' : snippet(body, words);
+    out.push({ kind, title: String(title || '').trim() || '(untitled)', route, hl, sub, score });
+  };
+  const J = (xs, f = (x) => x) => (xs || []).map(f).filter(Boolean).join(' · ');
+  for (const r of alive(doc.reminders)) add('Reminder', r.title, J([r.notes, ...(r.tags || [])]), `reminders/${r.id}`);
+  for (const g of alive(doc.goals)) {
+    add('Goal', g.title, J([g.why, g.notes, g.plan, g.where]), `goal/${g.id}`);
+    (g.needs || []).forEach((n, i) => n && n.t && add('Goal · need', n.t, g.title, `goal/${g.id}`, sel(`[data-lst^="goals:${g.id}:needs:${i}:"]`)));
+    (g.links || []).forEach((l, i) => l && (l.title || l.url) && add('Goal · link', l.title || l.url, J([l.url, g.title]), `goal/${g.id}`, sel(`[data-lst^="goals:${g.id}:links:${i}:"]`)));
+    (g.sections || []).forEach((x, i) => x && (x.title || x.text) && add('Goal · section', x.title || g.title, J([x.text, g.title]), `goal/${g.id}`, sel(`[data-lst^="goals:${g.id}:sections:${i}:"]`)));
+    (g.routes || []).forEach((r) => r && add('Goal · route', r.name, g.title, `goal/${g.id}`, sel(`[data-keep="route-${r.id}"]`)));
+  }
+  for (const m of alive(doc.milestones)) { const g = (doc.goals || []).find((x) => x.id === m.goalId); if (g && !g.deletedAt) add('Milestone', m.title, g.title, `goal/${g.id}`, sel(`[data-id="${m.id}"]`)); }
+  for (const p of alive(doc.projects)) add('Project', p.title, p.description, `project/${p.id}`);
+  for (const i of alive(doc.items)) add('Card', i.title, J([i.notes, i.column]), `project/${i.projectId}`, sel(`[data-id="${i.id}"]`));
+  for (const p of alive(doc.places)) {
+    add('Place', p.name, J([p.city, p.country, p.notes]), `place/${p.id}`);
+    (p.needs || []).forEach((n, i) => n && n.t && add('Trip · to pack', n.t, p.name, `place/${p.id}`, sel(`[data-lst^="places:${p.id}:needs:${i}:"]`)));
+    (p.routes || []).forEach((r) => r && add('Trip · route', r.name, p.name, `place/${p.id}`, sel(`[data-keep="route-${r.id}"]`)));
+  }
+  for (const e of alive(doc.events)) add('Event', e.title, J([e.notes, e.where]), `calendar/${e.start}`, sel(`[data-id="${e.id}"]`));
+  for (const n of alive(doc.notes)) { const lines = String(n.text || '').split('\n'); add('Note', lines[0].slice(0, 80), lines.slice(1).join(' '), `note/${n.id}`); }
+  for (const h of alive(doc.habits)) add('Habit', h.title, '', 'habits', sel(`[data-edit="habits:${h.id}:title"]`));
+  for (const l of alive(doc.learning)) add('Learning', l.title, J([l.notes, l.link]), 'learning', sel(`[data-edit="learning:${l.id}:title"]`));
+  for (const c of alive(doc.countdowns)) add('Countdown', c.title, c.date, 'countdowns', sel(`[data-edit="countdowns:${c.id}:title"]`));
+  for (const j of alive(doc.journal)) if (String(j.text || '').trim()) add('Journal', j.date, j.text, 'journal', sel(`[data-day="${j.date}"]`));
+  for (const i of alive(doc.income)) add('Income', `${i.source || ''} ${i.description || ''}`.trim(), i.invoiceNumber, 'income', sel(`[data-id="${i.id}"]`));
+  return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }

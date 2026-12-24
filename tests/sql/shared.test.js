@@ -81,3 +81,28 @@ test('portfolio: types from the last day, best and worst holding between the las
   assert.strictEqual(p.worst.name, 'Acme Corp');
   assert.strictEqual(portfolioSummary({}, []), null);
 });
+
+test('Trackr summary: invested this month follows Trackr (ticked only, broker/exchange out = taken back)', async () => {
+  const { trackrSummary, investSign } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  assert.strictEqual(investSign({ type: 'expense', invest: true }), 1);
+  assert.strictEqual(investSign({ type: 'transfer', invest: true, from: 'acc:a', to: 'brk:b' }), 1);
+  assert.strictEqual(investSign({ type: 'transfer', invest: true, from: 'brk:b', to: 'acc:a' }), -1);
+  assert.strictEqual(investSign({ type: 'transfer', invest: true, from: 'brk:b', to: 'cx:kraken' }), 1);
+  assert.strictEqual(investSign({ type: 'transfer', invest: false, from: 'acc:a', to: 'brk:b' }), 0);
+  assert.strictEqual(investSign({ type: 'income', invest: true }), 0);
+  const data = { budgetTransactions: [
+    { type: 'transfer', invest: true, date: '2026-12-02', amount: 500, from: 'acc:a', to: 'brk:b' },
+    { type: 'expense', invest: true, date: '2026-12-03', amount: 100, currency: 'CHF', fxDay: { ccy: 'CHF', date: '2026-12-03', rate: 0.5 } },
+    { type: 'transfer', invest: true, date: '2026-12-04', amount: 50, from: 'cx:kraken', to: 'acc:a' },
+    { type: 'transfer', invest: true, date: '2026-12-20', amount: 999, from: 'acc:a', to: 'brk:b' },
+    { type: 'transfer', invest: true, date: '2026-12-02', amount: 999, from: 'acc:a', to: 'brk:b', deleted: true },
+    { type: 'transfer', invest: true, date: '2026-11-30', amount: 999, from: 'acc:a', to: 'brk:b' },
+    { type: 'transfer', date: '2026-12-02', amount: 999, from: 'acc:a', to: 'brk:b' },
+  ] };
+  const s = trackrSummary({ data }, '2026-12-05');
+  assert.strictEqual(s.month.invested, 650);
+  assert.strictEqual(s.month.investedCount, 3);
+  const none = trackrSummary({ data: { budgetTransactions: [] } }, '2026-12-05');
+  assert.strictEqual(none.month.invested, 0);
+  assert.strictEqual(none.month.investedCount, 0);
+});

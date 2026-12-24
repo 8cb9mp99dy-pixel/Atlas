@@ -6,13 +6,14 @@ Live: https://8cb9mp99dy-pixel.github.io/Atlas/
 
 ## Using it
 
-- **Quick add** (top bar): pick reminder, event, note, goal, project, place or expected income, type, Enter. Dates in French or English ("demain 18h", "friday 20:00", "le 12/01").
-- **⌘K** or **/**: find anything, run any command. **Shift N**: a new note. **g** then **c**: calendar (h, m, r, o, p, l, s for the others). **Esc** closes.
+- **Search and add** (top bar): type to find anything (accents and capitals ignored, words in any order); Enter opens the best result. To add instead: ⌘Enter, or start with **+**; pick reminder, event, note, goal, project, place or expected income with the icons. Dates in French or English ("demain 18h", "friday 20:00", "le 12/01").
+- **⌘K** or **/**: the same search (on a phone it opens as a sheet, with the commands). **Shift N**: a new note. **g** then **c**: calendar (h, m, r, o, p, l, s for the others). **Esc** closes.
 - **Pins**: drag by the top, resize from the bottom-right corner; Settings → Pins hides or resets them.
 - **Another device**: Settings → Devices → copy the link, open it on the other device. No account, no password.
 - **Apple Calendar → Atlas**: share a calendar as a Public Calendar, paste its link in Settings → Apple Calendar.
 - **Atlas → Apple Calendar**: Settings → Calendar feed → make the link → subscribe.
-- **Claude**: the ✦ button (or g then a). Add your own Claude API key once per device; Claude can answer about the board and add reminders, events, notes, goals, habits and countdowns, each with Undo.
+- **Claude**: free, through your own Claude chat and the Atlas connector (Settings → Claude). No chat inside Atlas, no API key.
+- **Notes**: a note opens on its own page (or its own window). Lists continue when you press Enter.
 - **Big screens**: everything grows with the window (4K included); Settings → Look → Big screens turns it off.
 
 ## Connecting Trackr and Racine (once)

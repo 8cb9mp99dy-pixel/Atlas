@@ -2,7 +2,8 @@
 // part of Atlas, and the first line always offers to make a reminder from what you typed.
 import { html, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
-import { searchAll } from '../modules/select.js';
+import { fold } from '../modules/select.js';
+import { searchItems } from './capture-pop.js';
 import { act } from '../modules/ui.js';
 import { go } from '../modules/router.js';
 
@@ -39,15 +40,15 @@ function focusCapture(type) {
   document.dispatchEvent(new CustomEvent('atlas:capture', { detail: type }));
 }
 
+// 2.0: the same search as the top bar (searchItems), plus the commands when nothing is typed.
 function rows() {
   const q = ui.q.trim();
   if (!q) return COMMANDS.map((c) => ({ ...c, kind: 'Command' }));
-  const ql = q.toLowerCase();
-  const out = [{ t: `Add reminder: ${q}`, i: 'plus', kind: 'Create', run: () => runCapture('reminder', q) },
-    { t: `Add note: ${q}`, i: 'pencil', kind: 'Create', run: () => runCapture('note', q) }];
-  for (const c of COMMANDS) if (c.t.toLowerCase().includes(ql)) out.push({ ...c, kind: 'Command' });
-  for (const r of searchAll(store.getDoc(), q)) out.push({ t: r.title || '(untitled)', i: 'search', kind: r.kind, run: () => { location.hash = `#/${r.route}`; } });
-  return out.slice(0, 40);
+  const fq = fold(q);
+  const cmds = COMMANDS.filter((c) => fold(c.t).includes(fq)).map((c) => ({ ...c, kind: 'Command' }));
+  const items = searchItems(q).map((r) => ({ t: r.t, i: r.i, kind: r.k === '↵' ? r.group : r.k, k: r.main ? '↵' : '', run: r.run, main: r.main, parts: r.parts }));
+  const firstAdd = items.findIndex((x) => x.kind === 'Add as…' || /^Add /.test(x.t));
+  return [...items.slice(0, firstAdd < 0 ? items.length : firstAdd), ...cmds, ...(firstAdd < 0 ? [] : items.slice(firstAdd))].slice(0, 40);
 }
 
 export function openPalette(q = '') { ui.open = true; ui.q = q; ui.sel = 0; draw(true); }
@@ -61,11 +62,11 @@ function draw(focus = false) {
   const list = rows();
   ui.sel = Math.max(0, Math.min(ui.sel, list.length - 1));
   const listHtml = String(html`${list.map((r, i) => html`<li role="option" id="pal-${i}" aria-selected="${i === ui.sel}" class="${i === ui.sel ? 'on' : ''}" data-pal="${i}">
-    ${icon(r.i)}<span class="grow">${r.t}</span><span class="muted tiny">${r.k ? r.k : r.kind}</span></li>`)}`);
+    ${icon(r.i)}<span class="grow">${r.parts ? r.parts.map((x) => (x.m ? html`<mark>${x.t}</mark>` : x.t)) : r.t}</span><span class="muted tiny">${r.k ? r.k : r.kind}</span></li>`)}`);
   if (!root.firstElementChild) {
     root.innerHTML = String(html`<div class="pal-backdrop" data-pal-close></div>
       <div class="pal" role="dialog" aria-modal="true" aria-label="Search and commands">
-        <div class="pal-input">${icon('search')}<input type="text" placeholder="Search, or type to add a reminder…" aria-label="Search or add" role="combobox" aria-expanded="true" aria-controls="pal-list" autocomplete="off"><kbd>esc</kbd></div>
+        <div class="pal-input">${icon('search')}<input type="text" placeholder="Search everything · start with + to add" aria-label="Search or add" role="combobox" aria-expanded="true" aria-controls="pal-list" autocomplete="off"><kbd>esc</kbd></div>
         <ul id="pal-list" role="listbox"></ul>
       </div>`);
     const input = root.querySelector('input');
@@ -75,6 +76,7 @@ function draw(focus = false) {
       const n = rows().length;
       if (e.key === 'ArrowDown') { e.preventDefault(); ui.sel = (ui.sel + 1) % n; draw(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); ui.sel = (ui.sel - 1 + n) % n; draw(); }
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const i = rows().findIndex((x) => /^Add /.test(x.t)); if (i >= 0) run(i); }
       else if (e.key === 'Enter') { e.preventDefault(); run(ui.sel); }
       else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     });

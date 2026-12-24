@@ -731,3 +731,17 @@ li.is-completing { animation: rem-away 300ms var(--ease) 600ms both; pointer-eve
   .week li.is-empty .wk-items::after { content: '—'; color: var(--muted); opacity: .5; font-size: .8rem; }
   .tf-next { padding-left: 0; }
 }
+
+/* Search first (2.0) */
+.cap-group { padding: 0.5rem 0.75rem 0.15rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.cap-t { display: flex; flex-direction: column; min-width: 0; }
+.cap-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-opt mark, .pal mark { background: color-mix(in srgb, var(--text) 14%, transparent); color: inherit; border-radius: 0.2rem; padding: 0 0.05em; font-weight: 700; }
+.cap-opt.main { box-shadow: inset 3px 0 0 var(--text); }
+.cap-foot { margin: 0; padding: 0.45rem 0.75rem 0.55rem; border-top: 1px solid var(--hairline); }
+.is-flash { animation: atlas-flash 2.2s ease-out; border-radius: 0.6rem; }
+@keyframes atlas-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--text); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; outline: 3px solid var(--text); outline-offset: 2px; } }
+.money-grid .saved-cell .tiny, .kpi .tiny { display: block; line-height: 1.25; }
+.cap-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-write .np-text { max-width: none; }

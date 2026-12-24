@@ -132,6 +132,7 @@ export function moneyPanel(ctx) {
       <div class="kpi"><span class="lbl">Earned · Trackr</span><b class="num big-num gain">${fmtMoney(sum.earned)}</b>${prev ? html`<span class="small muted num">${fmtMoney(sum.earned - prev.in, { sign: true })} vs last month</span>` : ''}</div>
       <div class="kpi"><span class="lbl">Spent · Trackr</span><b class="num big-num">${fmtMoney(sum.spent)}</b>${prev ? html`<span class="small muted num">${fmtMoney(sum.spent - prev.out, { sign: true })} vs last month</span>` : ''}</div>
       <div class="kpi"><span class="lbl">Net</span><b class="num big-num ${sum.net < 0 ? 'loss' : 'gain'}">${fmtMoney(sum.net, { sign: true })}</b></div>
+      ${key === ctx.td.slice(0, 7) ? investedCell(ctx.src('trackr').payload?.month, { kpi: true }) : ''}
       <div class="kpi"><span class="lbl">Savings rate</span><b class="num big-num">${fmtPct(sum.rate)}</b></div>
     </div>
     <div class="two-col">
@@ -190,6 +191,16 @@ function incomeRow(ctx, i) {
     <button type="button" class="icon-btn small" data-act="income-dup" data-id="${i.id}" aria-label="Duplicate">${icon('copy')}</button>
     <button type="button" class="icon-btn small" data-act="income-delete" data-id="${i.id}" aria-label="Delete">${icon('trash-2')}</button></div>
 </li>`;
+}
+
+/* 2.0: "Saved" = the euros invested this month in Trackr ("Count as investing" ticked), not a %. */
+export function investedCell(month, { kpi = false } = {}) {
+  const v = month && month.invested;
+  const none = !month || v == null || (!v && !month.investedCount);
+  const cap = none ? html`<span class="tiny muted">Tick “Count as investing” in Trackr</span>` : html`<span class="tiny muted">invested</span>`;
+  return kpi
+    ? html`<div class="kpi"><span class="lbl">Saved</span><b class="num big-num ${v < 0 ? 'loss' : ''}">${fmtMoney(v || 0, { whole: true })}</b>${cap}</div>`
+    : html`<div class="saved-cell"><span class="lbl">Saved</span><b class="num ${v < 0 ? 'loss' : ''}">${fmtMoney(v || 0, { whole: true })}</b>${cap}</div>`;
 }
 
 /* ---------- Expected income: its own page (1.6) ---------- */

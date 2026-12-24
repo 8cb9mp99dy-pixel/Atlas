@@ -2,7 +2,7 @@
 // ctx = { doc, now, td (today 'YYYY-MM-DD'), settings, src(id), thumb(id) }.
 import { html, raw, icon } from '../modules/dom.js';
 import { fmtMoney, fmtPct, monthSummary, sectionTotals, expectedGroups, expectedByPayer } from '../modules/money.js';
-import { payerLogo } from '../views/money.js';
+import { payerLogo, investedCell } from '../views/money.js';
 import { fmtDay, fmtRelDay, fmtDate, DOW_SHORT, MONTH_LONG, startOfWeek, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
 import { nextReminders, reminderBuckets, toFinish, goalProgress, datedItems, byDay, upcomingTrips, realGoals } from '../modules/select.js';
 import { ring, sparkline, carousel, act, toast } from '../modules/ui.js';
@@ -120,7 +120,7 @@ export const PINS = [
           <div><span class="lbl">Earned</span><b class="num big-num gain">${fmtMoney(sum.earned, { whole: true })}</b></div>
           <div><span class="lbl">Spent</span><b class="num big-num">${fmtMoney(sum.spent, { whole: true })}</b></div>
           <div><span class="lbl">Net</span><b class="num ${sum.net < 0 ? 'loss' : 'gain'}">${fmtMoney(sum.net, { whole: true, sign: true })}</b></div>
-          <div><span class="lbl">Saved</span><b class="num">${fmtPct(sum.rate)}</b></div>
+          ${investedCell(t && t.month)}
         </a>
 `}
         ${expectedHtml(ctx)}
@@ -443,21 +443,18 @@ export function noteToggleLine(text, i) {
   return all.join('\n');
 }
 /** Words with their links and #tags. */
-function rich(t) {
+export function rich(t) {
   return String(t).split(/(https?:\/\/[^\s]+|(?:^|(?<=\s))#[\p{L}\d_-]{2,})/u).filter(Boolean).map((p) => {
     if (/^https?:\/\//.test(p)) { let label = p; try { const u = new URL(p); label = (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, ''); } catch { /* as typed */ } return html`<a href="${p}" target="_blank" rel="noopener noreferrer" class="note-link">${label.length > 34 ? `${label.slice(0, 33)}…` : label}</a>`; }
     if (/^#/.test(p)) return html`<span class="note-tag">${p}</span>`;
     return p;
   });
 }
-const byPinned = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+export const byPinned = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+// 2.0: a note opens on its own page (#/note/<id>); ticking a box or a link on the card stays on the card.
 act('note-edit', (el, e) => {
   if (e && e.target.closest && e.target.closest('a, input')) return;
-  noteUi.editing = el.dataset.id;
-  setTimeout(() => {
-    const t = document.querySelector(`[data-edit="notes:${el.dataset.id}:text"]`);
-    if (t) { t.focus({ preventScroll: true }); const n = t.value.length; t.setSelectionRange(n, n); }
-  }, 60);
+  location.hash = `#/note/${el.dataset.id}`;
 });
 act('note-check', (el) => {
   const n = alive(store.getDoc().notes).find((x) => x.id === el.dataset.id);
@@ -501,7 +498,7 @@ PINS.push({
 export function noteCard(n, ctx, { page = false } = {}) {
   const pics = alive(ctx.doc.images).filter((i) => i.entity === 'note' && i.entityId === n.id);
   const p = noteParse(n.text);
-  const writing = noteUi.editing === n.id || !String(n.text || '').trim();
+  const writing = false; // 2.0: notes are written on their own page
   const openTodos = p.todo - p.done;
   return html`<article class="note ${n.tint === 'dark' ? 'is-dark' : ''} ${n.color ? 'has-colour' : ''} ${n.pinned ? 'is-pinned' : ''} ${writing ? 'is-writing' : ''}" data-note="${n.id}" style="${/^#[0-9a-f]{6}$/i.test(n.color || '') ? `--nc:${n.color}` : ''}">
     ${n.pinned ? html`<span class="note-pinmark" title="Pinned">${icon('star')}</span>` : ''}
@@ -512,7 +509,7 @@ export function noteCard(n, ctx, { page = false } = {}) {
     })}</div>` : ''}
     ${writing ? html`<textarea class="note-text" data-edit="notes:${n.id}:text" aria-label="Note" placeholder="Title on the first line&#10;[ ] a box to tick&#10;- a point · #tag · a link" rows="${Math.min(page ? 18 : 10, Math.max(3, String(n.text || '').split('\n').length + 1))}">${n.text || ''}</textarea>`
       : html`<div class="note-read" data-act="note-edit" data-id="${n.id}" role="button" tabindex="0" aria-label="Edit this note">
-        ${p.title ? html`<h5 class="note-title">${rich(p.title)}</h5>` : ''}
+        ${p.title ? html`<h5 class="note-title">${rich(p.title)}</h5>` : html`<span class="muted small">Empty note · open it to write</span>`}
         ${p.todo ? html`<div class="note-progress" title="${p.done} of ${p.todo} done"><i style="width:${Math.round((p.done / p.todo) * 100)}%"></i></div>` : ''}
         ${p.lines.map((l) => l.kind === 'gap' ? html`<span class="note-gap"></span>`
           : l.kind === 'todo' ? html`<span class="note-todo ${l.done ? 'done' : ''}"><span class="check"><input type="checkbox" data-act="note-check" data-id="${n.id}" data-value="${l.i}" ${l.done ? raw('checked') : ''} aria-label="${l.text}"><span class="box"></span></span><span>${rich(l.text)}</span></span>`

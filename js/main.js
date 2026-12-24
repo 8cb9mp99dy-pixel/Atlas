@@ -23,9 +23,11 @@ import { tickReminder, addReminderFromText, remindersPanel } from './views/remin
 import { moneyPanel, incomePanel } from './views/money.js';
 import { examPanel } from './views/exam.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
-import { applyListEdit } from './modules/blocks.js';
+import { applyListEdit, focusSoon } from './modules/blocks.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
 import { mountRoutes } from './modules/routes.js';
+import { bindListKeys } from './modules/listkeys.js';
+import { notePanel } from './views/note-page.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
 import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
@@ -189,6 +191,7 @@ const PANELS = {
   countdowns: (c) => countdownsPanel(c),
   learning: (c) => learningPanel(c),
   notes: (c) => notesPanel(c),
+  note: (c, r) => notePanel(c, r.params[0], r.query),
   wellness: (c) => wellnessPanel(c),
   review: (c) => reviewPanel(c),
   exam: (c) => examPanel(c),
@@ -227,7 +230,7 @@ function renderPanel(c) {
 
 /* ---------- The top bar ---------- */
 const CAPTURE_TYPES = [['reminder', 'Reminder', 'bell'], ['event', 'Event', 'calendar'], ['note', 'Note', 'pencil'], ['goal', 'Goal', 'target'], ['project', 'Project', 'folder-kanban'], ['place', 'Place', 'map-pin'], ['income', 'Expected income', 'wallet']];
-const PLACEHOLDER = { reminder: 'Add a reminder: call Tom tomorrow 6pm', event: 'Add an event: dinner with Sam friday 20:00', note: 'Write a note for the board', goal: 'Name a goal', project: 'Name a project', place: 'Search a place to visit', income: 'Expected income: client 1200' };
+const PLACEHOLDER = { reminder: 'Search, or add a reminder: call Tom tomorrow 6pm', event: 'Search, or add an event: dinner with Sam friday 20:00', note: 'Search, or write a note', goal: 'Search, or name a goal', project: 'Search, or name a project', place: 'Search, or a place to visit', income: 'Search, or expected income: client 1200' };
 const topUi = { type: 'reminder' };
 function greeting(h) { return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -250,7 +253,7 @@ function renderTop(c) {
       <a class="exam-btn" href="#/exam" title="Exam mode: a timer and your to-do, nothing else (G E)" aria-label="Exam mode">${icon('graduation-cap')}<span>Exam</span></a>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn m-hide" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
-      <button type="button" class="icon-btn" data-act="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search')}</button>
+      <button type="button" class="icon-btn" data-act="open-search" title="Search (⌘K)" aria-label="Search">${icon('search')}</button>
       <button type="button" class="icon-btn disp-btn m-hide" data-act="toggle-display" aria-pressed="${displaySize() === 'large'}" title="${displaySize() === 'large' ? 'Large display: bigger cards and text. Click for a small display' : 'Small display. Click for a large display: bigger cards and text'}" aria-label="${displaySize() === 'large' ? 'Large display (click for small)' : 'Small display (click for large)'}">${icon(displaySize() === 'large' ? 'monitor' : 'laptop')}<span class="disp-lbl">${displaySize() === 'large' ? 'Large' : 'Small'}</span></button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
@@ -326,15 +329,35 @@ document.addEventListener('pointerup', released, true);
 document.addEventListener('pointercancel', released, true);
 document.addEventListener('atlas:redraw', scheduleRender);
 
+/* ---------- One search (2.0) ---------- */
+// ⌘K and / go to the top bar's box when it is on screen; on a small screen where it isn't, the
+// same search opens as a sheet (palette.js uses the same rows, capture-pop.js → searchItems).
+function openSearch() {
+  const box = document.querySelector('[data-capture]');
+  if (box && box.offsetParent !== null && box.getBoundingClientRect().width > 120) { box.focus(); box.select(); refreshCapturePop(); }
+  else openPalette();
+}
+act('open-search', () => openSearch());
+/** After a result opens its page: scroll to the exact item and light it for a moment. */
+function flashTarget(hl, tries = 12) {
+  if (!hl) return;
+  let el = null;
+  try { el = panelRoot.querySelector(hl) || board.querySelector(hl); } catch { return; }
+  if (!el) { if (tries > 0) setTimeout(() => flashTarget(hl, tries - 1), 120); return; }
+  const box = el.closest('li, article, .route, .gp-card, .np-card, tr, .card') || el;
+  box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  box.classList.add('is-flash');
+  setTimeout(() => box.classList.remove('is-flash'), 2200);
+  const h = location.hash.replace(/([?&])hl=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '');
+  history.replaceState(null, '', h);
+}
+
 /* ---------- Making things ---------- */
+// 2.0: a new note opens on its own page, ready to write.
 function newNote(text = '') {
   const n = store.add('notes', { text, tint: 'light' });
-  if (route.name !== 'home') go('home');
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    const t = board.querySelector(`[data-edit="notes:${n.id}:text"]`);
-    t?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    t?.focus({ preventScroll: true });
-  }));
+  go('note', [n.id]);
+  focusSoon(`textarea[data-edit="notes:${n.id}:text"]`);
   return n;
 }
 const dmy = (d) => d.split('-').reverse().join('/');
@@ -509,7 +532,7 @@ document.addEventListener('dragend', () => {
 let gPressed = 0;
 const GO = { h: 'home', i: 'income', m: 'money', r: 'reminders', o: 'goals', p: 'projects', l: 'places', c: 'calendar', s: 'settings', n: 'news', j: 'journal', e: 'exam' };
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openPalette(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (paletteOpen()) closePalette(); else openSearch(); return; }
   if (e.key === 'Escape') {
     if (paletteOpen()) { closePalette(); return; }
     if ($('#modal-root').firstElementChild) return;
@@ -522,7 +545,7 @@ document.addEventListener('keydown', (e) => {
   if (gPressed && Date.now() - gPressed < 1200 && GO[e.key]) { e.preventDefault(); gPressed = 0; go(GO[e.key]); return; }
   gPressed = 0;
   if (e.key === 'g') gPressed = Date.now();
-  else if (e.key === '/') { e.preventDefault(); openPalette(); }
+  else if (e.key === '/') { e.preventDefault(); openSearch(); }
   else if (e.key === 'n') { e.preventDefault(); topUi.type = 'reminder'; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); }
   else if (e.key === 'N') { e.preventDefault(); newNote(); }
 });
@@ -531,17 +554,9 @@ document.addEventListener('keydown', (e) => {
 function onRoute() {
   const prev = route;
   route = parseHash(location.hash);
-  if (route.name === 'note') {
-    const id = route.params[0];
-    history.replaceState(null, '', '#/');
-    route = parseHash('#/');
-    render();
-    const t = board.querySelector(`[data-edit="notes:${CSS.escape(id || '')}:text"]`);
-    t?.scrollIntoView({ block: 'center' });
-    t?.focus({ preventScroll: true });
-    return;
-  }
+  document.body.classList.toggle('is-solo', route.query.solo === '1');
   render();
+  if (route.query.hl) setTimeout(() => flashTarget(route.query.hl), 80);
   if (prev.name !== 'home' && route.name === 'home') {
     const pin = { journal: 'journal', income: 'money', goal: 'goals', project: 'tofinish', projects: 'tofinish', place: 'map', places: 'map', calendar: 'week' }[prev.name] || prev.name;
     board.querySelector(`[data-pin="${pin}"] .pin-grip`)?.focus({ preventScroll: true });
@@ -549,11 +564,13 @@ function onRoute() {
 }
 
 /* ---------- Start ---------- */
+bindListKeys();
 applyTheme();
 watchSystemTheme();
 const paired = takePairingFromHash();
 seed();
 route = parseHash(location.hash);
+document.body.classList.toggle('is-solo', route.query.solo === '1');
 wireBoard(board, (id) => layout[id]);
 store.subscribe(scheduleRender);
 onSources(scheduleRender);

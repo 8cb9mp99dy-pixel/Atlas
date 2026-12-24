@@ -709,3 +709,25 @@ kbd { font-family: var(--font); font-size: .72rem; color: var(--muted); padding:
 @media (max-width: 640px) { .route-map { height: 260px; } }
 .route-head .link-btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.25rem; flex: none; }
 .route-head .link-btn .ico { width: 0.8rem; height: 0.8rem; }
+
+/* The note page (2.0) */
+.np { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem); gap: 1.5rem; align-items: start; }
+.np-write { min-width: 0; }
+.np-text { width: 100%; min-height: 62vh; resize: vertical; border: 1px solid var(--hairline); border-radius: var(--radius, 14px);
+  padding: 1.25rem 1.5rem; font: inherit; font-size: 1.0625rem; line-height: 1.65; background: var(--card); color: inherit; max-width: 46rem; display: block; }
+.np-text:focus { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+.np[style*="--nc"] .np-text { border-left: 6px solid var(--nc); }
+.np-hint { max-width: 46rem; margin-top: 0.5rem; }
+.np-side { display: grid; gap: 1rem; min-width: 0; }
+.np-card { background: var(--card); border-radius: var(--radius, 14px); padding: 1rem; }
+.np-card h4 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; font-size: 0.9rem; }
+.np-card h4 .ico { width: 1rem; height: 1rem; }
+.np-todos { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.35rem; }
+.np-todos li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.np-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; margin-bottom: 0.6rem; }
+.np-pic { aspect-ratio: 1; border-radius: 0.6rem; background: var(--hairline) center / cover; position: relative; }
+.np-count { align-self: center; }
+@media (max-width: 860px) { .np { grid-template-columns: minmax(0, 1fr); } .np-text { min-height: 50vh; padding: 1rem; } }
+/* A note alone in its own window */
+body.is-solo #topbar, body.is-solo #board, body.is-solo .panel-backdrop, body.is-solo .exit-btn { display: none !important; }
+body.is-solo .panel { position: static; inset: auto; width: 100%; max-width: none; height: auto; min-height: 100vh; margin: 0; border-radius: 0; box-shadow: none; }

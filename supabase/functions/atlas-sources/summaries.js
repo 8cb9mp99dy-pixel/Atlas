@@ -34,6 +34,17 @@ function categoryNames(cats) {
   return names;
 }
 
+/** Trackr's own rule (txInvestSign in its app.js): +1 money put into investing, −1 taken back, 0 not
+ * ticked. A ticked expense is +1; a ticked transfer is −1 when it comes out of a broker (brk:) or an
+ * exchange (cx:) and doesn't go into another one, else +1. Nothing counts unless "Count as investing" is ticked. */
+const investingEnd = (ref) => /^(brk|cx):./.test(String(ref || ''));
+export function investSign(t) {
+  if (!t || !t.invest) return 0;
+  if (t.type === 'expense') return 1;
+  if (t.type !== 'transfer') return 0;
+  return investingEnd(t.from) && !investingEnd(t.to) ? -1 : 1;
+}
+
 /** Trackr data → { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets }. */
 export function trackrSummary(raw, todayYmd) {
   const data = raw && raw.data && !raw.budgetTransactions ? raw.data : raw;
@@ -65,7 +76,15 @@ export function trackrSummary(raw, todayYmd) {
     const r = byMonth.get(k) || { ym: k, in: 0, out: 0 };
     months.push({ ym: k, in: round(r.in), out: round(r.out) });
   }
-  const month = { ...months[months.length - 1], byCategory: [...cat].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount) };
+  // Invested this month (net: put in − taken back), past and today only, deleted ones left out.
+  let invested = 0; let investedCount = 0;
+  for (const t of data.budgetTransactions || []) {
+    if (!t || t.deleted || t.deletedAt || !t.date || t.date > todayYmd || t.date.slice(0, 7) !== ym) continue;
+    const k = investSign(t);
+    if (!k) continue;
+    invested += k * txEUR(t, rates); investedCount++;
+  }
+  const month = { ...months[months.length - 1], invested: round(invested), investedCount, byCategory: [...cat].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount) };
 
   // Financial net worth: Trackr's daily history, minus things you own (pos keys "b:…").
   // The invested loan is never in Trackr's net worth, so nothing to take out for it.

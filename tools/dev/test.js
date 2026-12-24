@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders', 'note/n1', 'note/missing', 'note/n1?solo=1'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
@@ -77,7 +77,7 @@ async function offline(context) {
           await p.evaluate((h) => { location.hash = `#/${h}`; }, name);
           await p.waitForTimeout(name === 'calendar' || name === 'places' ? 1500 : 250);
           if (name && !(await p.$('.panel'))) errors.push(`no panel for ${name}`);
-          if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace('/', '-')}.png`), fullPage: !name && label !== 'iphone' });
+          if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace(/[/?=]/g, '-')}.png`), fullPage: !name && label !== 'iphone' });
         }
         // Quick add, palette, a note, Escape.
         await p.evaluate(() => { location.hash = '#/'; });
@@ -89,9 +89,18 @@ async function offline(context) {
         await p.keyboard.press('Escape');
         await p.waitForFunction(() => getComputedStyle(document.querySelector('#board')).transform === 'none');
         await p.click('#board', { position: { x: 5, y: 5 } });
+        // 2.0: ⌘K opens the one search (the top bar box, or the sheet when the box is hidden).
         await p.keyboard.press('Meta+k');
-        await p.waitForSelector('.pal');
-        await p.keyboard.type('trip');
+        await p.waitForFunction(() => document.activeElement?.matches('[data-capture]') || document.querySelector('.pal'));
+        await p.keyboard.type('call tom');
+        await p.waitForTimeout(150);
+        const first = await p.evaluate(() => document.querySelector('#cap-pop .cap-opt.main, .pal li.on')?.textContent || '');
+        if (!/Call Tom/i.test(first)) errors.push(`search: first result was "${first.trim().slice(0, 60)}"`);
+        const before = await p.evaluate(() => window.__atlas.store.list('reminders').length);
+        await p.keyboard.press('Enter');
+        await p.waitForTimeout(300);
+        if (!/#\/reminders\//.test(await p.evaluate(() => location.hash))) errors.push('search: Enter did not open the reminder');
+        if ((await p.evaluate(() => window.__atlas.store.list('reminders').length)) !== before) errors.push('search: Enter added instead of opening');
         await p.keyboard.press('Escape');
         if (errors.length) { failed++; console.log(`✗ ${label} ${scheme}: ${[...new Set(errors)].join(' | ')}`); }
         else console.log(`✓ ${label} ${scheme}: board + ${PANELS.length - 1} panels, quick add, palette`);
