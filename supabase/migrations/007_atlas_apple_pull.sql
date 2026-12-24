@@ -47,8 +47,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', r->>'id',
       'title', left(regexp_replace(btrim(r->>'title'), '\s+', ' ', 'g'), 250),
-      'notes', btrim(concat_ws(E'\n', nullif(left(coalesce(r->>'notes', ''), 1500), ''),
-                 case when base ~ '^https://' then base || '#/reminders/' || (r->>'id') end)),
+      'notes', btrim(left(coalesce(r->>'notes', ''), 1500)),  -- no link back to Atlas (the user's choice, 24 Dec 2026)
       'due', case when coalesce(r->>'due', '') ~ '^\d{4}-\d{2}-\d{2}$'
                   then (r->>'due') || ' ' || case when coalesce(r->>'time', '') ~ '^\d{1,2}:\d{2}$' then r->>'time' else '09:00' end
                   else '' end,

@@ -9,7 +9,7 @@ const path = require('path');
 const MIG = (f) => fs.readFileSync(path.join(__dirname, '../../supabase/migrations', f), 'utf8');
 const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
-test('apple pull: opt-in, open reminders once each, local due text, link in notes', async () => {
+test('apple pull: opt-in, open reminders once each, local due text, no link in notes', async () => {
   const { PGlite } = await import('@electric-sql/pglite');
   const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto');
   const pg = new PGlite({ extensions: { pgcrypto } });
@@ -35,7 +35,7 @@ test('apple pull: opt-in, open reminders once each, local due text, link in note
   const r = await pull(T);
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(r.reminders.map((x) => x.id), ['1', '2']);
-  assert.deepStrictEqual(r.reminders[0], { id: '1', title: 'Appeler Zoé 🎉', notes: 'ligne\nhttps://example.org/Atlas/#/reminders/1', due: '2026-12-23 18:30', list: 'Perso' });
+  assert.deepStrictEqual(r.reminders[0], { id: '1', title: 'Appeler Zoé 🎉', notes: 'ligne', due: '2026-12-23 18:30', list: 'Perso' });
   assert.strictEqual(r.reminders[1].due, '2026-12-24 09:00');
   assert.deepStrictEqual((await pull(T)).reminders, []);
   const got = (await pg.query('select public.atlas_apple_get($1) g', [S])).rows[0].g;

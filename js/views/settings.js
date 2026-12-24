@@ -84,7 +84,7 @@ act('apple-auto', (el) => {
 act('apple-list', (el) => store.setSettings({ appleList: String(el.value || '').trim().slice(0, 100) }));
 act('apple-test', async () => {
   const back = `${location.origin}${location.pathname}#/reminders`;
-  const res = await addAppleReminder({ title: 'Atlas test ✓ é ç ü & # "quotes"', notes: 'Sent from Atlas.\nYou can delete this one.', due: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: '09:00', list: store.getDoc().settings.appleList || '', priority: 'low', url: back }, { returnTo: back });
+  const res = await addAppleReminder({ title: 'Atlas test ✓ é ç ü & # "quotes"', notes: 'Sent from Atlas.\nYou can delete this one.', due: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: '09:00', list: store.getDoc().settings.appleList || '', priority: 'low', url: '' }, { returnTo: back });
   if (res.copied) toast('Copied. Shortcuts only exists on iPhone, iPad and Mac.');
 });
 /** What to give Hybrid's Claude Code: everything it needs to send Atlas its summary. */
@@ -377,7 +377,7 @@ export function settingsPanel(ctx, params) {
         <details class="block" open><summary><b>Ready-made shortcut (1 minute, on your Mac)</b></summary>
           <p>Open <b>Terminal</b> on your Mac, paste this line and press Enter. It downloads the shortcut, signs it with your Apple ID (Apple requires it) and opens it: click <b>Add Shortcut</b>. With iCloud on for Shortcuts it also appears on your iPhone and iPad.</p>
           <input class="input mono" readonly onclick="this.select()" aria-label="Terminal command" value="${`cd ~/Downloads && curl -fsSLo atlas-unsigned.shortcut '${location.origin}${location.pathname}assets/shortcuts/Add-Reminder.shortcut' && shortcuts sign --mode anyone --input atlas-unsigned.shortcut --output 'Add Reminder.shortcut' && open 'Add Reminder.shortcut'`}">
-          <p class="muted small">Needs macOS 12 or later. The ready-made one adds the title, notes (with the link back to Atlas), the date and time and the list; it leaves priority out.</p></details>
+          <p class="muted small">Needs macOS 12 or later. The ready-made one adds the title, notes, the date and time and the list; it leaves priority out.</p></details>
         <p><b>Or build it yourself, once on each device you send from</b> (or once, if Shortcuts syncs through iCloud). Its name must be exactly <code>${SHORTCUT_NAME}</code>.</p>
         <ol class="steps">
           <li>Shortcuts → <b>+</b>. Name it <code>${SHORTCUT_NAME}</code>. Tap ⓘ (Mac: the Details panel on the right) and set what it receives to <b>Text</b> only.</li>
@@ -390,7 +390,7 @@ export function settingsPanel(ctx, params) {
           <li>Run it once from Atlas (button below) and tap <b>Allow</b> when Shortcuts asks to use Reminders.</li></ol>
         <label class="full">List in Apple Reminders <input class="input" type="text" data-act="apple-list" value="${s.appleList || ''}" placeholder="Empty = your default list" autocomplete="off"></label>
         <div class="row"><button type="button" class="btn btn-primary" data-act="apple-test">${icon('send')} ${isAppleDevice() ? 'Send a test reminder' : 'Copy a test reminder'}</button></div>
-        <p class="muted small">Sent: title, notes, the due date and time, the list, the priority and a link back to the reminder in Atlas, as one JSON text (keys title, notes, due, list, priority, url). Nothing goes through a server. A reminder with only a date is set for 09:00, because Shortcuts needs a time. A list name that doesn't exist in Reminders makes the shortcut stop with an error.</p></section>`;
+        <p class="muted small">Sent: title, notes, the due date and time, the list and the priority, as one JSON text (keys title, notes, due, list, priority, url). Nothing goes through a server. A reminder with only a date is set for 09:00, because Shortcuts needs a time. A list name that doesn't exist in Reminders makes the shortcut stop with an error.</p></section>`;
   } else if (sec === 'backups') {
     if (bk.list == null && !bk.busy) { bk.busy = true; loadBackups().finally(() => { bk.busy = false; document.dispatchEvent(new CustomEvent('atlas:redraw')); }); }
     body = html`<section class="block"><h4>A copy a day, in the cloud</h4>

@@ -103,7 +103,7 @@ act('rem-apple', async (el) => {
   if (!r) return;
   const res = await addAppleReminder({
     title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '',
-    list: store.getDoc().settings.appleList || '', priority: r.priority || '', url: atlasLink(r.id),
+    list: store.getDoc().settings.appleList || '', priority: r.priority || '', url: '', // no link back in the Apple copy (the user's choice)
   }, { returnTo: atlasLink(r.id) });
   if (res.copied) toast('Copied. Apple Reminders can only be reached from an iPhone, iPad or Mac: paste it there.');
 });
