@@ -6,11 +6,23 @@
 export const COLLECTIONS = [
   'reminders', 'goals', 'milestones', 'projects', 'items', 'places', 'events', 'blocked', 'income', 'notes', 'images',
   'habits', 'countdowns', 'learning', 'journal', 'payers', 'countries', 'wellness', 'reviews',
+  'wishes', // 2.0: the To buy page (registered before it is used, so every device merges it safely)
 ];
 // Single objects that win as a whole by their updatedAt.
 export const SINGLES = ['settings', 'layout'];
 
 const stamp = (r) => Date.parse(r && r.updatedAt) || 0;
+const isRecords = (v) => Array.isArray(v) && v.every((r) => r && typeof r === 'object' && typeof r.id === 'string');
+/** The known collections, plus any other key that holds a list of records on either side. */
+export function recordKeys(a = {}, b = {}) {
+  const keys = new Set(COLLECTIONS);
+  for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+    if (keys.has(k) || SINGLES.includes(k) || k === 'purged') continue;
+    const x = a && a[k]; const y = b && b[k];
+    if ((x === undefined || isRecords(x)) && (y === undefined || isRecords(y)) && (x || y) && (x || y).length) keys.add(k);
+  }
+  return [...keys];
+}
 
 export function mergeRecords(a = [], b = [], purged = {}) {
   const byId = new Map();
@@ -33,7 +45,9 @@ export function mergeDocs(local, remote) {
   if (!local) return remote;
   const purged = { ...(remote.purged || {}), ...(local.purged || {}) };
   const out = { ...remote, ...local, purged };
-  for (const c of COLLECTIONS) out[c] = mergeRecords(local[c], remote[c], purged);
+  // Every list of records is merged by id, also a collection this version doesn't know yet (made by
+  // a newer version on another device): copied whole from this device, an older copy would win.
+  for (const c of recordKeys(local, remote)) out[c] = mergeRecords(local[c], remote[c], purged);
   for (const s of SINGLES) {
     const l = local[s]; const r = remote[s];
     out[s] = !r ? l : !l ? r : (stamp(r) > stamp(l) ? r : l);
@@ -46,7 +60,7 @@ export function mergeDocs(local, remote) {
 
 /** True when two documents hold the same records (ignores order). Used to skip empty pushes. */
 export function sameDocs(a, b) {
-  for (const c of COLLECTIONS) {
+  for (const c of recordKeys(a, b)) {
     const x = a[c] || []; const y = b[c] || [];
     if (x.length !== y.length) return false;
     const m = new Map(y.map((r) => [r.id, r.updatedAt]));

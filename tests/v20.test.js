@@ -75,3 +75,20 @@ test('search box: a result is the default; with nothing found or "+", adding is'
     ok(c[0].main && c[0].add && !c.some((x) => x.group === 'Reminder'), '+ means add');
   } finally { store.replaceDoc(before, 'import'); }
 });
+
+import { mergeDocs, sameDocs, COLLECTIONS } from '../js/modules/merge.js';
+test('sync: a collection this version does not know is merged record by record, never copied whole', () => {
+  // An old device holds a stale copy of a collection it doesn't know (here "futurething").
+  const old = { reminders: [], futurething: [{ id: 'a', name: 'old', updatedAt: '2026-12-01T00:00:00Z' }] };
+  const cloud = { reminders: [], futurething: [{ id: 'a', name: 'new', updatedAt: '2026-12-20T00:00:00Z' }, { id: 'b', name: 'added', updatedAt: '2026-12-20T00:00:00Z' }] };
+  const m = mergeDocs(old, cloud);
+  equal(m.futurething.map((r) => r.name).sort(), ['added', 'new']);
+  ok(!sameDocs(old, cloud), 'a change in an unknown collection is still a change');
+});
+test('sync: wishes is a registered collection; an old and a new device keep each other\'s items', () => {
+  ok(COLLECTIONS.includes('wishes'));
+  const newer = { wishes: [{ id: 'w1', name: 'Tent', updatedAt: '2026-12-24T10:00:00Z' }], notes: [] };
+  const older = { notes: [{ id: 'n1', text: 'x', updatedAt: '2026-12-24T09:00:00Z' }] }; // never saw wishes
+  const a = mergeDocs(older, newer); const b = mergeDocs(newer, older);
+  equal(a.wishes.length, 1); equal(b.wishes.length, 1); equal(a.notes.length, 1); equal(b.notes.length, 1);
+});
