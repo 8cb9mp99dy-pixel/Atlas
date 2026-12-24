@@ -14,6 +14,8 @@ import { MORE_PINS } from './more.js';
 import { nextCard } from '../views/projects.js';
 import { LIFE_PINS } from './life.js';
 import { EXTRA_PINS } from './extra.js';
+import { RIVER_PIN } from './river.js';
+import { applyLook20 } from './look20.js';
 import { emojiBtn } from '../modules/style.js';
 import { colourPick, field } from '../modules/ui.js';
 import { remCheck, remRowCls, remWhen, addReminderFromText } from '../views/reminders.js';
@@ -310,6 +312,9 @@ PINS.push({
 });
 
 PINS.push(...MORE_PINS, ...LIFE_PINS, ...EXTRA_PINS);
+PINS.unshift(RIVER_PIN);
+// 2.0: each card in the design the user chose (look20.js); runs once every card is listed.
+queueMicrotask(() => applyLook20(Object.fromEntries(PINS.map((p) => [p.id, p])), { noteParse, notConfigured, sourceLine }));
 
 export function initials(name) {
   return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');

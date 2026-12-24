@@ -71,6 +71,9 @@ function draw() {
   if (!el) return;
   if (!st.open || !st.items.length) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
+  // 2.0: the search sits under the greeting, so the list opens right under the box.
+  const box = document.querySelector('form.capture');
+  if (box) { const r = box.getBoundingClientRect(); el.style.top = `${Math.round(r.bottom + 6)}px`; el.style.width = `${Math.round(Math.min(r.width, innerWidth - 24))}px`; el.style.left = `${Math.round(r.left + r.width / 2)}px`; }
   let last = '';
   el.innerHTML = String(html`${st.items.map((it, i) => {
     const head = it.group && it.group !== last ? html`<div class="cap-group" role="presentation">${it.group}</div>` : '';

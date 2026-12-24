@@ -10,6 +10,7 @@ import './v17.test.js';
 import './v18.test.js';
 import './v19.test.js';
 import './v20.test.js';
+import './v30.test.js';
 
 const results = await runAll();
 const failed = results.filter((r) => !r.ok);

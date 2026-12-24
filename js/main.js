@@ -2,7 +2,7 @@
 // it from the address (#/goal/abc), so the back button and links work. Everything on screen is
 // drawn from the document (store.js) and redrawn when it changes; a redraw keeps the field you are
 // typing in, its text and cursor, and the scroll of the panel.
-import { $, html, icon, morph, morphChildren } from './modules/dom.js';
+import { $, html, raw, icon, morph, morphChildren } from './modules/dom.js';
 import * as store from './modules/store.js';
 import { parseHash, go } from './modules/router.js';
 import { applyTheme, watchSystemTheme, getThemePref, setThemePref } from './modules/theme.js';
@@ -41,6 +41,8 @@ import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
 import { VERSION } from './modules/version.js';
+import { TABS, TAB_IDS, migrateLayout, defaultBoards, moveCard, placeCard, resizeCard, hideCard, addCard, cardsToAdd, readingOrder, SIZES } from './modules/layout.js';
+import { quoteOfDay } from './pins/extra.js';
 
 const board = $('#board');
 const panelRoot = $('#panel-root');
@@ -109,25 +111,61 @@ function patch(root, markup) {
   restore(root, m);
 }
 
-/* ---------- The board ---------- */
-function visiblePins(doc) {
-  const hidden = new Set(doc.layout.hidden || []);
-  return PINS.filter((p) => !hidden.has(p.id));
+/* ---------- The board: four tabs (2.0) ---------- */
+// The tab you are on is kept on this device. Edit layout: move, resize, hide and add cards (also by
+// touch on iPhone, with buttons), Undo, Reset layout. layout.js does the maths; `pins` / `hidden`
+// (the old single board) are never touched.
+const TAB_KEY = 'atlas-tab';
+const boardUi = { tab: (() => { try { const t = localStorage.getItem(TAB_KEY); return TAB_IDS.includes(t) ? t : 'today'; } catch { return 'today'; } })(), editing: false, undo: [] };
+const PIN_BY_ID = Object.fromEntries(PINS.map((p) => [p.id, p]));
+const PIN_IDS = PINS.map((p) => p.id);
+function boardsOf(doc) {
+  const next = migrateLayout(doc.layout, PIN_IDS);
+  if (next !== doc.layout && JSON.stringify(next.boards) !== JSON.stringify(doc.layout.boards)) store.setLayout({ boards: next.boards });
+  return next.boards;
+}
+function setBoards(boards, { remember = true } = {}) {
+  if (remember) { boardUi.undo.push(store.getDoc().layout.boards); if (boardUi.undo.length > 40) boardUi.undo.shift(); }
+  store.setLayout({ boards });
+}
+const isPhone = () => window.matchMedia('(max-width: 699px)').matches;
+function editBar(id, pos, tab, order) {
+  const p = PIN_BY_ID[id];
+  const i = order.indexOf(id);
+  const size = pos.h <= SIZES.s ? 's' : pos.h <= SIZES.m ? 'm' : 'l';
+  return html`<div class="pin-edit" role="group" aria-label="Arrange ${p.title}">
+    <button type="button" class="pe-btn" data-act="layout-move" data-id="${id}" data-value="-1" ${i <= 0 ? raw('disabled') : ''} aria-label="Move ${p.title} earlier" title="Earlier">${icon('arrow-up')}</button>
+    <button type="button" class="pe-btn" data-act="layout-move" data-id="${id}" data-value="1" ${i >= order.length - 1 ? raw('disabled') : ''} aria-label="Move ${p.title} later" title="Later">${icon('arrow-down')}</button>
+    <span class="pe-seg" role="group" aria-label="Height">${['s', 'm', 'l'].map((k) => html`<button type="button" class="pe-btn ${size === k ? 'on' : ''}" data-act="layout-size" data-id="${id}" data-value="${k}" aria-pressed="${size === k}" title="${{ s: 'Small', m: 'Medium', l: 'Large' }[k]}">${k.toUpperCase()}</button>`)}</span>
+    <span class="pe-seg pe-width" role="group" aria-label="Width">${[['1/3', 8], ['1/2', 12], ['Full', 24]].map(([t, w]) => html`<button type="button" class="pe-btn ${pos.w === w ? 'on' : ''}" data-act="layout-width" data-id="${id}" data-value="${w}" aria-pressed="${pos.w === w}">${t}</button>`)}</span>
+    <select class="pe-tab" data-act="layout-tab" data-id="${id}" aria-label="Show ${p.title} on">${TABS.map((t) => html`<option value="${t.id}" ${t.id === tab ? raw('selected') : ''}>${t.name}</option>`)}</select>
+    <button type="button" class="pe-btn pe-hide" data-act="layout-hide" data-id="${id}" aria-label="Hide ${p.title}" title="Hide">${icon('eye-off')}</button>
+  </div>`;
 }
 function renderBoard(c) {
-  const pins = visiblePins(c.doc);
-  layout = placePins(pins.map((p) => p.id), c.doc.layout.pins);
-  board.style.setProperty('--board-h', `${boardHeight(layout)}px`);
+  const boards = boardsOf(c.doc);
+  const tab = boardUi.tab;
+  const b = boards[tab] || { pins: {}, hidden: [] };
+  layout = Object.fromEntries(Object.entries(b.pins).filter(([id]) => PIN_BY_ID[id]));
+  const pins = Object.keys(layout).map((id) => PIN_BY_ID[id]);
+  board.dataset.tab = tab;
+  board.classList.toggle('is-editing', boardUi.editing);
+  board.style.setProperty('--board-h', `${boardHeight(Object.keys(layout).length ? layout : { x: { x: 0, y: 0, w: 1, h: 10 } })}px`);
   const seen = new Set();
-  const order = Object.entries(layout).sort(([, a], [, b]) => a.y - b.y || a.x - b.x).map(([id]) => id);
+  const order = readingOrder(layout);
+  if (!pins.length) {
+    const empty = board.querySelector('.board-empty');
+    if (!empty) board.insertAdjacentHTML('beforeend', String(html`<p class="board-empty muted">No cards on ${TABS.find((t) => t.id === tab).name}. <button type="button" class="link-btn" data-act="layout-edit">Edit layout</button> to add some.</p>`));
+  } else board.querySelector('.board-empty')?.remove();
   for (const p of pins) {
     seen.add(p.id);
     let markup;
+    const edit = boardUi.editing ? String(editBar(p.id, layout[p.id], tab, order)) : '';
     try {
-      markup = String(pinFrame({ ...p, href: typeof p.href === 'function' ? p.href(c) : p.href || '', body: p.body(c), tools: p.tools ? p.tools(c) : '', pos: layout[p.id], z: layout[p.id].z || 1 }));
+      markup = String(pinFrame({ ...p, href: typeof p.href === 'function' ? p.href(c) : p.href || '', body: p.body(c), tools: p.tools ? p.tools(c) : '', pos: layout[p.id], z: 1, edit }));
     } catch (e) {
       console.error(e);
-      markup = String(pinFrame({ ...p, body: html`<p class="warn small">This pin couldn't be drawn: ${e.message}</p>`, tools: '', pos: layout[p.id] }));
+      markup = String(pinFrame({ ...p, body: html`<p class="warn small">This pin couldn't be drawn: ${e.message}</p>`, tools: '', pos: layout[p.id], edit }));
     }
     const el = board.querySelector(`[data-pin="${CSS.escape(p.id)}"]`);
     const ord = String(order.indexOf(p.id));
@@ -170,6 +208,42 @@ function renderBoard(c) {
     }
   }
 }
+
+/* ---------- The tabs and Edit layout ---------- */
+const tabsEl = $('#tabs');
+function renderTabs(c) {
+  const boards = c.doc.layout.boards || {};
+  const tab = boardUi.tab;
+  const add = boardUi.editing ? cardsToAdd(boards, tab, PIN_IDS) : [];
+  const markup = String(html`<div class="tabs-seg" role="tablist" aria-label="Boards">${TABS.map((t) => html`<button type="button" role="tab" class="btab tab-${t.id} ${t.id === tab ? 'on' : ''}" aria-selected="${t.id === tab}" data-act="tab" data-value="${t.id}"><span class="tabdot" aria-hidden="true"></span>${t.name}</button>`)}</div>
+    <div class="tabs-tools">${boardUi.editing ? html`
+      <select class="pe-add" data-act="layout-add" aria-label="Add a card to this tab"><option value="">+ Add a card…</option>${add.map((a) => html`<option value="${a.id}">${PIN_BY_ID[a.id].title}${a.from ? ` (on ${TABS.find((t) => t.id === a.from).name})` : ''}</option>`)}</select>
+      <button type="button" class="btn small" data-act="layout-undo" ${boardUi.undo.length ? '' : raw('disabled')}>${icon('undo-2')} Undo</button>
+      <button type="button" class="btn small" data-act="layout-reset">${icon('rotate-ccw')} Reset layout</button>
+      <button type="button" class="btn small primary" data-act="layout-edit">${icon('check')} Done</button>`
+    : html`<button type="button" class="btn small ghost-btn" data-act="layout-edit" title="Move, resize, hide and add cards">${icon('layout-dashboard')} Edit layout</button>`}</div>`);
+  if (tabsEl._html !== markup) { tabsEl._html = markup; patch(tabsEl, markup); }
+}
+const redrawPins = () => board.querySelectorAll('[data-pin]').forEach((el) => { el._html = ''; });
+act('tab', (el) => { boardUi.tab = el.dataset.value; try { localStorage.setItem(TAB_KEY, boardUi.tab); } catch { /* private */ } if (route.name !== 'home') go('home'); window.scrollTo(0, 0); });
+act('layout-edit', () => { boardUi.editing = !boardUi.editing; redrawPins(); if (!boardUi.editing) toast('Layout saved.'); });
+const boardsNow = () => store.getDoc().layout.boards;
+act('layout-move', (el) => setBoards(moveCard(boardsNow(), boardUi.tab, el.dataset.id, +el.dataset.value)));
+act('layout-size', (el) => setBoards(resizeCard(boardsNow(), boardUi.tab, el.dataset.id, { h: SIZES[el.dataset.value] })));
+act('layout-width', (el) => setBoards(resizeCard(boardsNow(), boardUi.tab, el.dataset.id, { w: +el.dataset.value })));
+act('layout-hide', (el) => {
+  const before = boardsNow();
+  setBoards(hideCard(before, boardUi.tab, el.dataset.id));
+  toast(`${PIN_BY_ID[el.dataset.id].title} hidden. Add it back with “+ Add a card”.`, { undo: () => store.setLayout({ boards: before }) });
+});
+act('layout-add', (el) => { if (!el.value) return; setBoards(addCard(boardsNow(), boardUi.tab, el.value)); });
+act('layout-tab', (el) => { const to = el.value; setBoards(addCard(boardsNow(), to, el.dataset.id)); toast(`Moved to ${TABS.find((t) => t.id === to).name}.`); });
+act('layout-undo', () => { const prev = boardUi.undo.pop(); if (prev) store.setLayout({ boards: prev }); });
+act('layout-reset', () => {
+  const before = boardsNow();
+  setBoards(defaultBoards(PIN_IDS));
+  toast('Layout reset: every tab is back to its first arrangement.', { undo: () => store.setLayout({ boards: before }) });
+});
 
 /* ---------- The panel over the board ---------- */
 const PANELS = {
@@ -230,7 +304,7 @@ function renderPanel(c) {
 
 /* ---------- The top bar ---------- */
 const CAPTURE_TYPES = [['reminder', 'Reminder', 'bell'], ['event', 'Event', 'calendar'], ['note', 'Note', 'pencil'], ['goal', 'Goal', 'target'], ['project', 'Project', 'folder-kanban'], ['place', 'Place', 'map-pin'], ['income', 'Expected income', 'wallet']];
-const PLACEHOLDER = { reminder: 'Search, or add a reminder: call Tom tomorrow 6pm', event: 'Search, or add an event: dinner with Sam friday 20:00', note: 'Search, or write a note', goal: 'Search, or name a goal', project: 'Search, or name a project', place: 'Search, or a place to visit', income: 'Search, or expected income: client 1200' };
+const PLACEHOLDER = { reminder: 'Search, or start with + to add: call Tom tomorrow 6pm', event: 'Search, or add an event: dinner with Sam friday 20:00', note: 'Search, or write a note', goal: 'Search, or name a goal', project: 'Search, or name a project', place: 'Search, or a place to visit', income: 'Search, or expected income: client 1200' };
 const topUi = { type: 'reminder' };
 function greeting(h) { return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -241,24 +315,25 @@ const SYNC_LABEL = { idle: 'Not synced yet', syncing: 'Syncing…', synced: 'Syn
 function renderTop(c) {
   const hidden = c.settings.hideAmounts;
   const h = c.now.getHours();
-  const markup = String(html`<a class="brand" href="#/" aria-label="Atlas, home"><img src="assets/icons/icon-48.png" alt="" width="34" height="34">
-      <span class="brand-txt"><span class="hello">${greeting(h)}</span>
-      <span class="brand-sub"><time datetime="${ymdLocal(c.now)}">${LONG_DAY[c.now.getDay()]} ${c.now.getDate()} ${LONG_MONTH[c.now.getMonth()]}</time><span class="wk" title="ISO week">W${isoWeek(c.now)}</span></span></span></a>
-    <form class="capture" data-form="capture" role="search" aria-label="Quick add">
-      <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
-      <input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
-    </form>
+  const [qText, qWho] = quoteOfDay(c.td);
+  const markup = String(html`<div class="top-row"><a class="brand" href="#/" aria-label="Atlas, home"><img src="assets/icons/icon-48.png" alt="" width="34" height="34"></a>
+      <span class="brand-sub"><time datetime="${ymdLocal(c.now)}">${LONG_DAY[c.now.getDay()]} ${c.now.getDate()} ${LONG_MONTH[c.now.getMonth()]}</time><span class="wk" title="ISO week">W${isoWeek(c.now)}</span></span>
     <div class="top-actions">
       <button type="button" class="icon-btn m-hide" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="exam-btn" href="#/exam" title="Exam mode: a timer and your to-do, nothing else (G E)" aria-label="Exam mode">${icon('graduation-cap')}<span>Exam</span></a>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
       <a class="icon-btn m-hide" href="#/news" title="News (G N)" aria-label="News">${icon('newspaper')}</a>
-      <button type="button" class="icon-btn" data-act="open-search" title="Search (⌘K)" aria-label="Search">${icon('search')}</button>
       <button type="button" class="icon-btn disp-btn m-hide" data-act="toggle-display" aria-pressed="${displaySize() === 'large'}" title="${displaySize() === 'large' ? 'Large display: bigger cards and text. Click for a small display' : 'Small display. Click for a large display: bigger cards and text'}" aria-label="${displaySize() === 'large' ? 'Large display (click for small)' : 'Small display (click for large)'}">${icon(displaySize() === 'large' ? 'monitor' : 'laptop')}<span class="disp-lbl">${displaySize() === 'large' ? 'Large' : 'Small'}</span></button>
       <button type="button" class="icon-btn" data-act="toggle-amounts" aria-pressed="${hidden}" title="${hidden ? 'Show amounts' : 'Hide amounts'}" aria-label="${hidden ? 'Show amounts' : 'Hide amounts'}">${icon(hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
       <a class="icon-btn" href="#/settings" title="Settings (G S)" aria-label="Settings">${icon('settings')}</a>
-    </div>`);
+    </div></div>
+    <div class="top-hello"><h1 class="hello">${greeting(h)}</h1><p class="quote-line" title="Quote of the day">“${qText}” · ${qWho}</p></div>
+    <form class="capture" data-form="capture" role="search" aria-label="Quick add">
+      ${icon('search')}<input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
+      <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
+    </form>
+`);
   const top = $('#topbar');
   if (top._html !== markup) { top._html = markup; patch(top, markup); }
   syncDot();
@@ -311,6 +386,7 @@ function render() {
   applyLook(c.settings);
   renderTop(c);
   renderBoard(c);
+  renderTabs(c);
   renderPanel(c);
 }
 function scheduleRender() {
@@ -571,7 +647,7 @@ const paired = takePairingFromHash();
 seed();
 route = parseHash(location.hash);
 document.body.classList.toggle('is-solo', route.query.solo === '1');
-wireBoard(board, (id) => layout[id]);
+wireBoard(board, (id) => layout[id], (id, pos) => setBoards(placeCard(boardsNow(), boardUi.tab, id, pos)));
 store.subscribe(scheduleRender);
 onSources(scheduleRender);
 onNews(scheduleRender);

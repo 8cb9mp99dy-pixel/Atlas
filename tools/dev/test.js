@@ -70,9 +70,20 @@ async function offline(context) {
         p.on('pageerror', (e) => errors.push(e.message));
         p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
         await p.goto(base);
-        await p.waitForSelector('#board [data-pin="today"]');
+        await p.waitForSelector('#board [data-pin="river"]');
         await p.evaluate(() => fetch('tests/fixtures/demo-doc.json').then((r) => r.json()).then((d) => window.__atlas.store.replaceDoc(d, 'import')));
         await p.waitForTimeout(400);
+        // 2.0: the four tabs, each with its cards, and Edit layout on and off.
+        for (const tab of ['money', 'plans', 'life', 'today']) {
+          await p.click(`[data-act="tab"][data-value="${tab}"]`);
+          await p.waitForTimeout(250);
+          if (!(await p.$$('#board [data-pin]')).length) errors.push(`no cards on the ${tab} tab`);
+          if (shots && tab !== 'today') await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-tab-${tab}.png`), fullPage: label !== 'iphone' });
+        }
+        await p.click('[data-act="layout-edit"]');
+        await p.waitForSelector('.pin-edit');
+        if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-edit.png`), fullPage: label !== 'iphone' });
+        await p.click('.tabs-tools [data-act="layout-edit"]');
         for (const name of PANELS) {
           await p.evaluate((h) => { location.hash = `#/${h}`; }, name);
           await p.waitForTimeout(name === 'calendar' || name === 'places' ? 1500 : 250);

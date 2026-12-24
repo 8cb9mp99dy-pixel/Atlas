@@ -2,7 +2,6 @@
 // move and resize. Positions are kept in a 24-column grid with 20 px rows, so the board keeps
 // its shape on any Mac window; on a phone the pins stack in one column, in board order.
 import { html, raw, icon } from './dom.js';
-import * as store from './store.js';
 
 export const COLS = 24;
 export const ROW = 20;
@@ -72,7 +71,7 @@ export function findSpot(placed, size, maxY = 200) {
 }
 
 /** A card's frame. kind = card | postit (a note) | polaroid; tint = light | dark (notes). */
-export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label, href = '' }) {
+export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label, href = '', edit = '' }) {
   const ext = /^https?:/.test(href);
   return html`<article class="pin pin-${kind} ${tint ? `tint-${tint}` : ''}" data-pin="${id}" aria-label="${label || title}"
     style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};z-index:${z}">
@@ -82,6 +81,7 @@ export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', 
         : html`${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3>`}
       <div class="pin-tools">${tools}</div>
     </header>
+    ${edit ? raw(edit) : ''}
     <div class="pin-body">${body}</div>
     <span class="pin-size" data-size="${id}" aria-hidden="true" title="Drag to resize"></span>
   </article>`;
@@ -96,21 +96,19 @@ const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSi
 export const rowPx = () => ROW * remPx() / 16;
 function colWidth(board) { return (board.clientWidth - 2.75 * remPx()) / COLS; }
 
-function savePos(id, pos) {
-  const pins = { ...store.getDoc().layout.pins, [id]: clampPin({ ...pos }) };
-  store.setLayout({ pins });
-}
-function topZ() {
-  return Math.max(1, ...Object.values(store.getDoc().layout.pins).map((p) => p.z || 1));
-}
+// 2.0: cards move only in Edit layout (board.is-editing), with a mouse, a pen or a finger; the
+// new place goes to onPlace (main.js → layout.js placeCard, which makes room below it).
+let savePos = () => {};
+const topZ = () => 1;
 
-export function wireBoard(board, getPos) {
+export function wireBoard(board, getPos, onPlace) {
+  savePos = (id, pos) => onPlace(id, clampPin({ ...pos }));
   board.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || window.matchMedia('(max-width: 699px)').matches) return;
+    if (e.button !== 0 || !board.classList.contains('is-editing') || window.matchMedia('(max-width: 699px)').matches) return;
     const grip = e.target.closest('[data-grip]');
     const size = e.target.closest('[data-size]');
     const head = e.target.closest('.pin-head');
-    const onControl = e.target.closest('button:not([data-grip]), input, select, textarea, a, [contenteditable="true"]');
+    const onControl = e.target.closest('button:not([data-grip]), input, select, textarea, a, [contenteditable="true"], .pin-edit');
     let mode = null; let id = null;
     if (size) { mode = 'size'; id = size.dataset.size; }
     else if (grip || (head && !onControl)) { mode = 'move'; id = (grip || head.closest('[data-pin]')).dataset.grip || head.closest('[data-pin]').dataset.pin; }

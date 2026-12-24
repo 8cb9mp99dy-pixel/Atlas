@@ -1,6 +1,5 @@
-/* Design tokens. Clean black and white: a soft grey ground, white rounded cards ("bubbles"),
-   black ink for anything you press. Dark is the same design inverted. Colour only for gains
-   and losses, and the logo. */
+/* Design tokens. The 1.x black-and-white values first, then the 2.0 look the user chose in the
+   design studio (24 Dec 2026), which replaces them. */
 :root {
   --base: 16px;
   --logo: #BD3F28;
@@ -57,4 +56,28 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --dur: 0ms; }
+}
+
+/* ---------- 2.0: LOOK-6 River, COLOR-3 one colour per area (Money in brass), TYPE-1 ---------- */
+:root {
+  --bg: #F4F6F5; --card: #FFFFFF; --card-2: #E8EEEB; --paper: #FFFFFF;
+  --text: #1C2B2A; --muted: #56655F; --hairline: rgba(28, 43, 42, 0.11);
+  --accent: #1C2B2A; --on-accent: #FFFFFF; --ink: var(--text);
+  --gain: #22764A; --loss: #B23B2A; --warn: #8A5A00; --focus: #2F5FA8;
+  --a-today: #4E6F60; --a-money: #8C6A14; --a-plans: #2F5FA8; --a-life: #A0522D;
+  --area: var(--a-today);
+  --font: 'Inter Atlas', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: 'Newsreader Atlas', Georgia, 'Times New Roman', serif;
+  --radius: 0.875rem; --radius-s: 0.625rem;
+  --shadow-pin: none;
+  --shadow-lift: 0 1px 0.125rem rgba(20, 40, 35, .06), 0 0.75rem 2rem -0.75rem rgba(20, 40, 35, .18);
+}
+:root[data-theme="dark"] {
+  --bg: #121918; --card: #1A2322; --card-2: #22302E; --paper: #1A2322;
+  --text: #E6EEEB; --muted: #9DB0AA; --hairline: rgba(230, 238, 235, 0.1);
+  --accent: #E6EEEB; --on-accent: #121918;
+  --gain: #66C894; --loss: #FF8E7C; --warn: #E8B04A; --focus: #8AB0F0;
+  --a-today: #8FB8A5; --a-money: #D9B45A; --a-plans: #8AB0F0; --a-life: #E79E78;
+  --shadow-pin: none;
+  --shadow-lift: 0 0 0 1px rgba(255, 255, 255, .08), 0 0.75rem 2rem -0.75rem rgba(0, 0, 0, .7);
 }
