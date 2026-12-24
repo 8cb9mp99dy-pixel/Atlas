@@ -107,3 +107,31 @@ test('apple read-back: a reminder sent from Atlas is not listed twice', async ()
   const atlas = [{ title: 'call tom', appleSentAt: '2026-12-19T10:00:00Z', status: 'open' }, { title: 'Buy milk', status: 'open' }];
   equal(notSentFromAtlas(rows, atlas).map((r) => r.title).join(','), 'Buy milk');
 });
+
+test('routes: a Komoot embed code or link keeps only the tour, share code and options', async () => {
+  const { parseKomoot, komootEmbedUrl } = await import('../js/modules/routes.js');
+  const code = '<iframe src="https://www.komoot.com/tour/1234567890/embed?share_token=abcDEF123ghiJKL456&amp;hl=fr&amp;layout=classic&amp;profile=1&amp;line=4f6814" width="100%" height="700" frameborder="0" scrolling="no" allow="fullscreen" allowfullscreen></iframe>';
+  const k = parseKomoot(code);
+  equal(k.tour, '1234567890'); equal(k.token, 'abcDEF123ghiJKL456'); equal(k.hl, 'fr'); equal(k.line, '4f6814'); equal(k.height, 700);
+  equal(komootEmbedUrl(k), 'https://www.komoot.com/tour/1234567890/embed?share_token=abcDEF123ghiJKL456&hl=fr&layout=classic&profile=1&line=4f6814');
+  equal(parseKomoot('https://www.komoot.com/fr-fr/tour/42').tour, '42');
+  equal(parseKomoot('https://www.komoot.com/fr-fr/tour/42').token, '');
+  ok(parseKomoot('<iframe src="https://evil.example/tour/1/embed"></iframe>') === null);
+  ok(parseKomoot('https://www.komoot.com.evil.example/tour/1') === null);
+  equal(parseKomoot('https://komoot.com/tour/9?line=x"onload=1').line, '');
+});
+
+test('routes: GPX → points, km, climb with a dead band, profile; bad files say why', async () => {
+  const { parseGpx, simplify, profilePath, routeHours } = await import('../js/modules/routes.js');
+  const pts = Array.from({ length: 101 }, (_, i) => `<trkpt lat="${(50 + i * 0.001).toFixed(4)}" lon="5.7000"><ele>${100 + i + (i % 2)}</ele></trkpt>`).join('');
+  const g = parseGpx(`<?xml version="1.0"?><gpx version="1.1"><trk><name>Test &amp; loop</name><trkseg>${pts}</trkseg></trk></gpx>`);
+  equal(g.name, 'Test & loop'); equal(g.pts.length, 101);
+  ok(Math.abs(g.km - 11.1) < 0.2, g.km);
+  ok(g.up >= 96 && g.up <= 101, g.up); ok(g.down <= 3, g.down);
+  const p = profilePath(g.pts); ok(p.area.startsWith('M0.0') && p.lo === 100);
+  equal(simplify(Array.from({ length: 5000 }, (_, i) => [50 + i * 1e-4, 5, null]), 1500).length, 1500);
+  ok(routeHours(9, 600) > routeHours(9, 0));
+  let msg = ''; try { parseGpx('<html></html>'); } catch (e) { msg = e.message; } ok(/not a GPX/.test(msg));
+  msg = ''; try { parseGpx('<gpx></gpx>'); } catch (e) { msg = e.message; } ok(/No track/.test(msg));
+  equal(parseGpx('<gpx><rte><rtept lat="1" lon="2"/><rtept lat="1.01" lon="2"/></rte></gpx>').pts.length, 2);
+});

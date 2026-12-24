@@ -3,6 +3,7 @@
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { goalProgress, realGoals, isDraftGoal, projectProgress } from '../modules/select.js';
+import { routesBlock } from '../modules/routes.js';
 import { linksBlock, checkBlock, sectionsBlock, headInput, focusSoon } from '../modules/blocks.js';
 import { fmtDate, fmtRelDay, ymd } from '../modules/dates.js';
 import { fmtMoney } from '../modules/money.js';
@@ -205,6 +206,7 @@ export function goalPanel(ctx, id) {
     <section class="block gp-card">${headInput('goals', g, 'whereTitle', 'Where', 'map-pin')}
       <div class="row gp-where">${field('goals', g, 'where', { placeholder: 'A town, a venue, an address…', cls: 'grow', label: 'Where' })}
         ${mapUrl ? html`<a class="btn small" href="${mapUrl}" target="_blank" rel="noopener noreferrer">${icon('map')} Map</a>` : ''}</div></section>
+    ${routesBlock('goals', g)}
     <div class="gp-card">${checkBlock('goals', g, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Shoes, a headlamp, the entry fee…' })}</div>
     <section class="block gp-card"><div class="block-head">${headInput('goals', g, 'msTitle', 'Milestones', 'flag')}<span class="muted tiny">${ms.filter((m) => m.done).length}/${ms.length}</span></div>
       ${ms.length ? html`<ul class="ms-list" data-sortable="milestones">${ms.map((m) => html`<li data-id="${m.id}" draggable="true" class="${m.done ? 'is-done' : ''}">

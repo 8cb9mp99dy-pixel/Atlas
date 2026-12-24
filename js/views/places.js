@@ -12,6 +12,7 @@ import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/im
 import { searchPlaces, reverse, drawMap, STATUS_COLOURS } from '../modules/map.js';
 import { go } from '../modules/router.js';
 import { linksBlock, checkBlock } from '../modules/blocks.js';
+import { routesBlock } from '../modules/routes.js';
 import { worldSection, mountWorld } from './world.js';
 import { emojiBtn, styleTools } from '../modules/style.js';
 
@@ -161,7 +162,8 @@ export function placePanel(ctx, id, query = {}) {
       ${gallery.length ? html`<div class="gallery">${gallery.map((i) => html`<figure><img src="${thumbUrl(i.id) || ''}" alt="${i.caption || 'Photo'}" loading="lazy"><figcaption>${field('images', i, 'caption', { placeholder: 'Caption' })}<button type="button" class="icon-btn small" data-act="gallery-delete" data-id="${i.id}" aria-label="Remove photo">${icon('trash-2')}</button></figcaption></figure>`)}</div>` : ''}</section>
     <div class="gp">
       <div class="gp-main"><section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 4 })}</section>
-        <div class="gp-card">${checkBlock('places', p, 'needs', { title: 'To pack / to book', titleKey: 'needsTitle', placeholder: 'Passport, train tickets, a room…' })}</div></div>
+        <div class="gp-card">${checkBlock('places', p, 'needs', { title: 'To pack / to book', titleKey: 'needsTitle', placeholder: 'Passport, train tickets, a room…' })}</div>
+        ${routesBlock('places', p)}</div>
       <aside class="gp-side"><div class="gp-card">${linksBlock('places', p, { hint: 'Paste a link: hotel, guide, tickets…' })}</div></aside>
     </div>`;
   const actionsHtml = html`<button type="button" class="icon-btn" data-act="place-delete" data-id="${p.id}" aria-label="Delete place">${icon('trash-2')}</button>`;

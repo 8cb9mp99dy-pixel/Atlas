@@ -25,6 +25,7 @@ import { examPanel } from './views/exam.js';
 import { goalsPanel, goalPanel, newGoal } from './views/goals.js';
 import { applyListEdit } from './modules/blocks.js';
 import { projectsPanel, projectPanel, dropCard, newProject } from './views/projects.js';
+import { mountRoutes } from './modules/routes.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
 import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
@@ -221,6 +222,7 @@ function renderPanel(c) {
   } else patch(panelRoot, markup);
   mountCalendar(panelRoot, c);
   if (route.name === 'places') mountPlacesMap(panelRoot, c);
+  if (route.name === 'goal' || route.name === 'place') mountRoutes(panelRoot).catch(() => {});
 }
 
 /* ---------- The top bar ---------- */
