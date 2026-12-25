@@ -31,7 +31,7 @@ export function bestStreak(done = {}) {
 act('habit-new', () => { const h = store.add('habits', { title: 'New habit', done: {} }); requestAnimationFrame(() => { const el = document.querySelector(`[data-edit="habits:${h.id}:title"]`); el?.focus(); el?.select(); }); });
 export function habitsPanel(ctx) {
   const list = alive(ctx.doc.habits);
-  const weeks = 12;
+  const weeks = 53; // HABITS-2 (2.0, the user's pick): a year per habit
   const mon = weekDays(ctx.td)[0];
   const days = Array.from({ length: weeks * 7 }, (_, i) => ymd(addDays(parseYmd(mon), i - (weeks - 1) * 7)));
   const body = html`
@@ -43,11 +43,11 @@ export function habitsPanel(ctx) {
           ${colourPick(h.color || '#2F9E44', { act: 'rec-colour', label: `Colour of ${h.title}`, data: { coll: 'habits', id: h.id } })}
           <button type="button" class="icon-btn small" data-act="habit-delete" data-id="${h.id}" aria-label="Delete ${h.title}">${icon('trash-2')}</button></div>
         <div class="hp-stats"><span><b class="num">${streak}</b><span class="muted tiny">days in a row</span></span><span><b class="num">${best}</b><span class="muted tiny">best streak</span></span><span><b class="num">${Math.round(rate * 100)}%</b><span class="muted tiny">last 30 days</span></span><span><b class="num">${Object.values(h.done || {}).filter(Boolean).length}</b><span class="muted tiny">times in all</span></span></div>
-        <div class="hp-heat" aria-label="Last 12 weeks, Monday at the top"><div class="hp-week hp-dows">${DOW1.map((d) => html`<span class="tiny muted">${d}</span>`)}</div>
+        <div class="hp-heat" aria-label="The last year, Monday at the top"><div class="hp-week hp-dows">${DOW1.map((d) => html`<span class="tiny muted">${d}</span>`)}</div>
           ${raw(Array.from({ length: weeks }, (_, w) => `<div class="hp-week">${days.slice(w * 7, w * 7 + 7).map((d) => `<button type="button" class="hp-day ${h.done?.[d] ? 'on' : ''} ${d === ctx.td ? 'today' : ''}" ${d > ctx.td ? 'disabled' : ''} data-act="habit-day" data-id="${h.id}" data-value="${d}" aria-pressed="${!!h.done?.[d]}" title="${fmtDay(d)}" aria-label="${escapeHtml(h.title)}, ${fmtDay(d)}"></button>`).join('')}</div>`).join(''))}</div>
       </article>`;
     })}</div>` : html`<div class="pin-empty"><p class="muted">No habit yet.</p><button type="button" class="btn" data-act="habit-new">${icon('plus')} New habit</button></div>`}`;
-  return panelShell({ title: 'Habits', sub: `${list.length} habit${list.length === 1 ? '' : 's'} · 12 weeks at a glance`, body, wide: true });
+  return panelShell({ title: 'Habits', sub: `${list.length} habit${list.length === 1 ? '' : 's'} · a year at a glance`, body, wide: true });
 }
 
 /* ---------------- Focus ---------------- */
@@ -124,7 +124,8 @@ export function notesPanel(ctx) {
   const body = html`<div class="row-between"><input type="text" class="input" data-act="notes-q" value="${nui.q}" placeholder="Search your notes" aria-label="Search your notes"><button type="button" class="btn btn-primary" data-act="new-note">${icon('plus')} New note</button></div>
     ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: nui.tag === t, act: 'notes-tag', value: t }))}</div>` : ''}
     <p class="muted tiny">First line = the title · <b>[ ]</b> a box you tick on the card · <b>-</b> a point · <b>#word</b> a tag · links open · the bell sends the boxes to Reminders (“buy paper demain” gets its date).</p>
-    <div class="note-wall big">${notes.map((n) => noteCard(n, ctx, { page: true }))}</div>
+    ${notes.some((n) => n.pinned) ? html`<div class="note-pinned">${notes.filter((n) => n.pinned).map((n) => noteCard(n, ctx, { page: true }))}</div>` : ''}
+    <div class="note-wall big">${notes.filter((n) => !n.pinned).map((n) => noteCard(n, ctx, { page: true }))}</div>
     ${!notes.length ? html`<p class="muted">${q || nui.tag ? 'No note has that.' : 'No note yet.'}</p>` : ''}`;
   return panelShell({ title: 'Notes', sub: `${all.length} notes${open ? ` · ${open} box${open === 1 ? '' : 'es'} to tick` : ''}`, body, wide: true });
 }

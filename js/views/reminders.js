@@ -10,8 +10,8 @@ import { addReminder as addAppleReminder, isAppleDevice, shortcutError } from '.
 import { fmtRelDay, nextOccurrence, parseCapture, ymd, addDays, parseYmd } from '../modules/dates.js';
 import { panelShell, field, textarea, select, chip, empty, act, toast, removeWithUndo, colourPick } from '../modules/ui.js';
 
-const VIEWS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['nodate', 'No date'], ['done', 'Done']];
-const ui = { view: 'today', tag: '', open: null };
+const VIEWS = [['byday', 'By day'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['nodate', 'No date'], ['done', 'Done']];
+const ui = { view: 'byday', tag: '', open: null };
 
 export function completeReminder(id) {
   const r = store.get('reminders', id);
@@ -138,26 +138,38 @@ act('rem-repeat', (el) => {
   store.update('reminders', r.id, { recurrence: { ...(r.recurrence || {}), freq: el.value || 'none', interval: r.recurrence?.interval || 1 } });
 });
 
+/** REM-1 (2.0): every open reminder grouped by day, like the River: Late, Today, Tomorrow, each day, No date. */
+export function remDayGroups(b, td) {
+  const tm = ymd(addDays(parseYmd(td), 1));
+  const groups = [];
+  if (b.overdue.length) groups.push({ key: 'late', name: 'Late', rows: b.overdue });
+  groups.push({ key: td, name: 'Today', rows: b.today });
+  const byDate = new Map();
+  for (const r of b.upcoming) { if (!byDate.has(r.due)) byDate.set(r.due, []); byDate.get(r.due).push(r); }
+  for (const [d, rows] of byDate) groups.push({ key: d, name: d === tm ? 'Tomorrow' : fmtRelDay(d), rows });
+  if (b.nodate.length) groups.push({ key: 'nodate', name: 'No date', rows: b.nodate });
+  return groups;
+}
+function byDayHtml(b, ctx, row) {
+  const tagged = (rows) => (ui.tag ? rows.filter((r) => (r.tags || []).includes(ui.tag)) : rows);
+  return html`<div class="rem-days">${remDayGroups(b, ctx.td).map((g) => html`<section class="rem-day ${g.key === 'late' ? 'is-late' : ''}"><h4 class="rem-day-h">${g.name} <span class="muted tiny">${tagged(g.rows).length}</span></h4>
+    ${tagged(g.rows).length ? html`<ul class="rem-list">${tagged(g.rows).map(row)}</ul>` : html`<p class="muted small">Nothing due today.</p>`}</section>`)}</div>`;
+}
 export function remindersPanel(ctx, params, query) {
   if (query.view) { ui.view = query.view; delete query.view; }
   if (query.apple) appleCallback(query, params[0]);
   if (params[0] && ui.open !== params[0]) {
     const r = store.get('reminders', params[0]);
-    if (r) { ui.open = r.id; ui.view = r.status === 'done' ? 'done' : !r.due ? 'nodate' : r.due < ctx.td ? 'overdue' : r.due === ctx.td ? 'today' : 'upcoming'; }
+    if (r) { ui.open = r.id; if (r.status === 'done') ui.view = 'done'; else if (ui.view === 'done') ui.view = 'byday'; }
     params.length = 0;
   }
   const b = reminderBuckets(ctx.doc, ctx.td);
   const tags = [...new Set(store.list('reminders').flatMap((r) => r.tags || []))].sort();
+  b.byday = [...b.overdue, ...b.today, ...b.upcoming, ...b.nodate];
   let rows = b[ui.view] || [];
   if (ui.tag) rows = rows.filter((r) => (r.tags || []).includes(ui.tag));
   const projects = store.list('projects'); const goals = realGoals(store.getDoc());
-  let body = html`
-    <div class="tabs" role="tablist">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" class="tab-btn ${ui.view === k ? 'on' : ''}" aria-selected="${ui.view === k}" data-act="rem-view" data-value="${k}">
-      ${t} <span class="count">${b[k].length}</span></button>`)}</div>
-    ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
-    <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
-      <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
-    ${rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map((r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${remRowCls(r)} ${ui.open === r.id ? 'is-open' : ''}" style="${rc(r)}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
+  const row = (r) => html`<li class="rem ${r.status === 'done' ? 'is-done' : ''} ${remRowCls(r)} ${ui.open === r.id ? 'is-open' : ''}" style="${rc(r)}" data-id="${r.id}" draggable="${ui.view !== 'done'}">
       <div class="rem-main">
         <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
         ${remCheck(r)}
@@ -184,7 +196,14 @@ export function remindersPanel(ctx, params, query) {
           : html`<button type="button" class="btn small" data-act="rem-apple" data-id="${r.id}">${icon('copy')} Copy for Apple Reminders</button>`}
           <span class="muted tiny">${(ctx.src('apple').payload?.sent || []).includes(r.id) ? 'In Apple Reminders (sent automatically)' : r.appleSentAt ? `Sent ${fmtRelDay(r.appleSentAt.slice(0, 10))}` : isAppleDevice() ? 'Opens Shortcuts for a moment, then comes back.' : 'Shortcuts only exists on iPhone, iPad and Mac.'}</span></div>
       </div>` : ''}
-    </li>`)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
+    </li>`;
+  let body = html`
+    <div class="tabs" role="tablist">${VIEWS.map(([k, t]) => html`<button type="button" role="tab" class="tab-btn ${ui.view === k ? 'on' : ''}" aria-selected="${ui.view === k}" data-act="rem-view" data-value="${k}">
+      ${t} <span class="count">${b[k].length}</span></button>`)}</div>
+    ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
+    <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
+      <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
+    ${ui.view === 'byday' ? byDayHtml(b, ctx, row) : rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map(row)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
   const apple = ctx.src('apple');
   // A reminder sent from here comes back in the Shortcut's list: show it once, as Atlas's.
   const ar = notSentFromAtlas(apple.status === 'ok' ? appleReminders(apple.payload) : [], store.list('reminders'), apple.payload?.sent);

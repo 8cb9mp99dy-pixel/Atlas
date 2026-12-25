@@ -83,3 +83,30 @@ test('cards: the week score, and the open boxes of every note', () => {
   const boxes = openBoxes([{ id: 'a', text: 'Gifts\n[ ] Book\n[x] Scarf' }, { id: 'b', text: 'Trip\n[ ] Adapter', deletedAt: 'x' }], noteParse);
   equal(boxes.map((b) => [b.title, b.text]), [['Gifts', 'Book']]);
 });
+
+import { toLines, toText, enterAt, backspaceAt, autoMarker, toggleBox, kindOf } from '../js/modules/notedoc.js';
+test('note page: text ⇄ lines is exact, Enter and Backspace keep lists going', () => {
+  const t = 'Gifts\n[ ] Book for Lena\n[x] Scarf\n  - nested point\n3. third\nplain #tag';
+  equal(toText(toLines(t)), t, 'round trip');
+  equal(toLines(t).map(kindOf), ['text', 'todo', 'todo', 'bullet', 'num', 'text']);
+  let r = enterAt(toLines(t), 2, 5);
+  equal(toText(r.lines).split('\n').slice(2, 4), ['[x] Scarf', '[ ] ']);
+  equal(r.focus, [3, 0]);
+  r = enterAt(toLines('a\n3. x'), 1, 1); equal(toText(r.lines), 'a\n3. x\n4. ');
+  r = enterAt(toLines('a\n- '), 1, 0); equal(toText(r.lines), 'a\n', 'an empty point ends the list');
+  r = backspaceAt(toLines('a\n- b'), 1); equal(toText(r.lines), 'a\nb', 'the marker goes first');
+  r = backspaceAt(r.lines, 1); equal([toText(r.lines), r.focus], ['ab', [0, 1]], 'then the line joins');
+  equal(autoMarker({ indent: '', marker: '', text: '[ ] milk' }), { indent: '', marker: '[ ] ', text: 'milk' });
+  equal(toText(toggleBox(toLines('t\n[ ] a'), 1)), 't\n[x] a');
+});
+
+import { claudeChatUrl, visibleParts, shapeOf } from '../js/views/itempage.js';
+test('goal and trip pages: only Claude links, empty parts hidden, pictures keep their shape', () => {
+  equal(claudeChatUrl('https://claude.ai/chat/0a1b2c3d-1111-2222-3333-444455556666'), 'https://claude.ai/chat/0a1b2c3d-1111-2222-3333-444455556666');
+  equal(claudeChatUrl('claude.ai/project/abcdef123/'), 'https://claude.ai/project/abcdef123');
+  for (const bad of ['https://evil.com/chat/abcdefgh', 'http://claude.ai/chat/abcdefgh', 'javascript:alert(1)', 'https://claude.ai/settings', 'https://claude.ai.evil.com/chat/abcdefgh', 'https://u:p@claude.ai/chat/abcdefgh']) equal(claudeChatUrl(bad), '', bad);
+  const parts = [{ id: 'plan', always: true }, { id: 'needs', has: true }, { id: 'photos', has: false }, { id: 'notes', has: false }];
+  equal(visibleParts(parts, ['notes']).on.map((p) => p.id), ['plan', 'needs', 'notes']);
+  equal(visibleParts(parts).off.map((p) => p.id), ['photos', 'notes']);
+  equal([shapeOf({ w: 1600, h: 900 }), shapeOf({ w: 900, h: 1200 }), shapeOf({ w: 1000, h: 1000 }), shapeOf({ w: 4000, h: 1000 }), shapeOf({})], ['landscape', 'portrait', 'square', 'landscape', 'landscape']);
+});

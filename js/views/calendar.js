@@ -81,7 +81,8 @@ act('cal-when', (el) => {
 
 const VIEWS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['list', 'List']];
 const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 699px)').matches;
-const view = () => ui.view || (narrow() ? 'list' : 'week');
+// CAL-1 (2.0, the user's pick): the calendar opens on the agenda (List) until you choose another view.
+const view = () => ui.view || 'list';
 const anchor = () => parseYmd(ui.date || ymd(new Date()));
 const hm = (i) => (i.startTime ? `${i.startTime}${i.endTime && i.endTime !== i.startTime ? `–${i.endTime}` : ''}` : '');
 const movable = (i) => ['events', 'milestones', 'projects'].includes(i.ref.coll);

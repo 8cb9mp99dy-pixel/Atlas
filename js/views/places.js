@@ -15,6 +15,7 @@ import { linksBlock, checkBlock } from '../modules/blocks.js';
 import { routesBlock } from '../modules/routes.js';
 import { worldSection, mountWorld } from './world.js';
 import { emojiBtn, styleTools } from '../modules/style.js';
+import { coverHero, pageTabs, chatsBlock, galleryBlock, richListBlock } from './itempage.js';
 
 const STATUSES = [['wishlist', 'Wishlist'], ['planned', 'Planned'], ['booked', 'Booked'], ['visited', 'Visited']];
 export const ui = { tab: 'world', status: '', month: '', maxBudget: '', maxDays: '', search: '', results: [], searching: false, searchError: '', go: { length: null, months: 6, results: null, forId: null } };
@@ -51,6 +52,7 @@ act('place-month', (el) => {
   const set = new Set(p.bestMonths || []); set.has(m) ? set.delete(m) : set.add(m);
   store.update('places', p.id, { bestMonths: [...set].sort((a, b) => a - b) });
 });
+act('place-cover-remove', (el) => store.update('places', el.dataset.id, { coverId: null }));
 act('place-rate', (el) => store.update('places', el.dataset.id, { rating: +el.dataset.value }));
 act('place-cover', async (el) => {
   const [file] = await pickImages();
@@ -130,10 +132,10 @@ export function placePanel(ctx, id, query = {}) {
   const cover = p.coverId ? fullUrl(p.coverId) : '';
   const trips = store.list('events').filter((e) => e.placeId === p.id).sort((a, b) => a.start.localeCompare(b.start));
   const gallery = imagesOf('place', p.id).filter((i) => i.id !== p.coverId);
-  const body = html`
-    <div class="cover ${cover ? '' : 'none'}" style="${cover ? `background-image:url('${cover}')` : ''}">
-      <div class="cover-tools"><button type="button" class="btn small" data-act="place-cover" data-id="${p.id}">${icon('image')} ${cover ? 'Change photo' : 'Add a photo'}</button></div></div>
-    <div class="row title-row">${emojiBtn('places', p)}${field('places', p, 'name', { cls: 'title-input grow', label: 'Place' })}</div>
+  // 2.0 Phase 4 (TRIP-1): the same page as a goal: the picture, then Overview · Route · Food ·
+  // Requirements (the old "to pack / to book" items, now with a kind, a due date and a link) ·
+  // Links & chats · Pictures · Notes. Empty parts wait behind "+ Add…".
+  const overview = html`
     <div class="form-grid">
       <label>City ${field('places', p, 'city')}</label>
       <label>Country ${field('places', p, 'country')}</label>
@@ -158,14 +160,29 @@ export function placePanel(ctx, id, query = {}) {
     ${p.status === 'visited' ? html`<section class="block"><h4>Visited</h4><div class="form-grid">
       <label>On ${field('places', p, 'visitedOn', { type: 'date' })}</label>
       <div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => html`<button type="button" class="star ${(p.rating || 0) >= n ? 'on' : ''}" data-act="place-rate" data-id="${p.id}" data-value="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`)}</div></div></section>` : ''}
-    <section class="block"><div class="block-head"><h4>Photos</h4><button type="button" class="btn small" data-act="gallery-add" data-entity="place" data-id="${p.id}">${icon('upload')} Add photos</button></div>
-      ${gallery.length ? html`<div class="gallery">${gallery.map((i) => html`<figure><img src="${thumbUrl(i.id) || ''}" alt="${i.caption || 'Photo'}" loading="lazy"><figcaption>${field('images', i, 'caption', { placeholder: 'Caption' })}<button type="button" class="icon-btn small" data-act="gallery-delete" data-id="${i.id}" aria-label="Remove photo">${icon('trash-2')}</button></figcaption></figure>`)}</div>` : ''}</section>
-    <div class="gp">
-      <div class="gp-main"><section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 4 })}</section>
-        <div class="gp-card">${checkBlock('places', p, 'needs', { title: 'To pack / to book', titleKey: 'needsTitle', placeholder: 'Passport, train tickets, a room…' })}</div>
-        ${routesBlock('places', p)}</div>
-      <aside class="gp-side"><div class="gp-card">${linksBlock('places', p, { hint: 'Paste a link: hotel, guide, tickets…' })}</div></aside>
-    </div>`;
+`;
+  const reqs = p.needs || []; const food = p.food || [];
+  const links = (p.links || []).length + (p.chats || []).length;
+  const next = trips.find((t) => (t.end || t.start) >= ctx.td);
+  const left = next ? daysBetween(parseYmd(ctx.td), parseYmd(next.start)) : null;
+  const status = STATUSES.find(([v]) => v === p.status)?.[1] || '';
+  const parts = [
+    { id: 'overview', name: 'Overview', always: true, has: true, html: overview },
+    { id: 'route', name: 'Route', count: (p.routes || []).length || '', has: (p.routes || []).length > 0, html: routesBlock('places', p) },
+    { id: 'food', name: 'Food', count: food.length || '', has: food.length > 0, html: richListBlock('places', p, 'food', { title: 'Food', ico: 'utensils', placeholder: 'A place to eat, a dish to try, a meal to plan, food and water to carry…', kinds: [['eat', 'Place to eat'], ['dish', 'Dish to try'], ['meal', 'Meal to plan'], ['carry', 'To carry']] }) },
+    { id: 'reqs', name: 'Requirements', count: reqs.length ? `${reqs.filter((x) => x.done).length}/${reqs.length}` : '', has: reqs.length > 0, html: richListBlock('places', p, 'needs', { title: 'Requirements', titleKey: 'needsTitle', ico: 'file-check', placeholder: 'Passport, visa, insurance, train tickets, a room, a headlamp…', kinds: [['doc', 'Document'], ['booking', 'Booking'], ['gear', 'Gear']] }) },
+    { id: 'links', name: 'Links & chats', count: links || '', has: links > 0, html: html`<div class="gp-card">${linksBlock('places', p, { hint: 'Paste a link: hotel, guide, tickets…' })}</div>${chatsBlock('places', p)}` },
+    { id: 'photos', name: 'Pictures', count: gallery.length || '', has: gallery.length > 0, html: galleryBlock('place', p, gallery) },
+    { id: 'notes', name: 'Notes', has: !!p.notes, html: html`<section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 5 })}</section>` },
+  ];
+  const body = html`
+    ${coverHero({ coll: 'places', rec: p, coverAct: 'place-cover', coverLabel: 'photo', titleHtml: html`<div class="row title-row">${emojiBtn('places', p)}${field('places', p, 'name', { cls: 'title-input hero-title grow', label: 'Place' })}</div>`,
+      belowHtml: html`<div class="gp-facts">
+        ${next ? html`<span class="gp-fact">${icon('calendar')} ${fmtDay(next.start)}${next.end && next.end !== next.start ? ` – ${fmtDay(next.end)}` : ''}${left > 0 ? html` · <b class="num">${left}</b> days to go` : ''}</span>` : ''}
+        ${status ? html`<span class="gp-fact">${status}</span>` : ''}
+        ${p.budget ? html`<span class="gp-fact">${icon('wallet')} ${fmtMoney(p.budget, { whole: true })}</span>` : ''}
+        ${reqs.length ? html`<span class="gp-fact">${icon('file-check')} ${reqs.filter((x) => !x.done).length} to do</span>` : ''}</div>` })}
+    ${pageTabs('places', p, parts)}`;
   const actionsHtml = html`<button type="button" class="icon-btn" data-act="place-delete" data-id="${p.id}" aria-label="Delete place">${icon('trash-2')}</button>`;
   return panelShell({ title: p.name, sub: [p.city, p.country].filter(Boolean).join(', '), body, actionsHtml, wide: true });
 }

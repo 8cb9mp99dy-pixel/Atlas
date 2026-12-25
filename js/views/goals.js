@@ -11,6 +11,7 @@ import { panelShell, field, textarea, select, chip, empty, act, toast, removeWit
 import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/images.js';
 import { go } from '../modules/router.js';
 import { emo, rc, styleTools } from '../modules/style.js';
+import { coverHero, pageTabs, chatsBlock, galleryBlock } from './itempage.js';
 
 const AREAS = [['money', 'Money'], ['sport', 'Sport'], ['study', 'Study'], ['career', 'Career'], ['travel', 'Travel'], ['personal', 'Personal'], ['custom', 'Other']];
 const STATUS = [['active', 'Active'], ['paused', 'Paused'], ['done', 'Done'], ['dropped', 'Dropped']];
@@ -200,15 +201,9 @@ export function goalPanel(ctx, id) {
     n.next ? html`<span class="gp-fact">${icon('arrow-right')} Next: <b>${n.next}</b></span>` : '',
     area ? html`<span class="gp-fact muted">${area}</span>` : '',
   ];
-  const main = html`
-    <section class="block gp-card">${headInput('goals', g, 'planTitle', 'What I’ll do', 'route')}
-      ${textarea('goals', g, 'plan', { placeholder: 'The plan, in your words: training, steps, the order you’ll do things in…', rows: 4, label: 'What I’ll do' })}</section>
-    <section class="block gp-card">${headInput('goals', g, 'whereTitle', 'Where', 'map-pin')}
-      <div class="row gp-where">${field('goals', g, 'where', { placeholder: 'A town, a venue, an address…', cls: 'grow', label: 'Where' })}
-        ${mapUrl ? html`<a class="btn small" href="${mapUrl}" target="_blank" rel="noopener noreferrer">${icon('map')} Map</a>` : ''}</div></section>
-    ${routesBlock('goals', g)}
-    <div class="gp-card">${checkBlock('goals', g, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Shoes, a headlamp, the entry fee…' })}</div>
-    <section class="block gp-card"><div class="block-head">${headInput('goals', g, 'msTitle', 'Milestones', 'flag')}<span class="muted tiny">${ms.filter((m) => m.done).length}/${ms.length}</span></div>
+  // 2.0 Phase 4 (GOAL-2): the first screen holds the cover, title, why, progress, days left and
+  // the next step; everything else is in tabs, and an empty part waits behind "+ Add…".
+  const msHtml = html`<section class="block gp-card"><div class="block-head">${headInput('goals', g, 'msTitle', 'Milestones', 'flag')}<span class="muted tiny">${ms.filter((m) => m.done).length}/${ms.length}</span></div>
       ${ms.length ? html`<ul class="ms-list" data-sortable="milestones">${ms.map((m) => html`<li data-id="${m.id}" draggable="true" class="${m.done ? 'is-done' : ''}">
         <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
         <label class="check"><input type="checkbox" data-act="ms-toggle" data-id="${m.id}" ${m.done ? raw('checked') : ''} aria-label="Done: ${m.title}"><span class="box"></span></label>
@@ -216,12 +211,39 @@ export function goalPanel(ctx, id) {
         ${field('milestones', m, 'due', { type: 'date', label: 'Due' })}
         <button type="button" class="icon-btn small" data-act="ms-delete" data-id="${m.id}" aria-label="Delete milestone">${icon('trash-2')}</button></li>`)}</ul>` : ''}
       <form class="add-row" data-form="milestone" data-id="${g.id}"><input class="input" name="q" data-ms-input="${g.id}" placeholder="Add a milestone (a step on the way)" aria-label="New milestone"><button class="btn" type="submit">${icon('plus')} Add</button></form>
+    </section>`;
+  const planHtml = html`<section class="block gp-card">${headInput('goals', g, 'planTitle', 'What I’ll do', 'route')}
+      ${textarea('goals', g, 'plan', { placeholder: 'The plan, in your words: training, steps, the order you’ll do things in…', rows: 4, label: 'What I’ll do' })}</section>${msHtml}`;
+  const whereHtml = html`<section class="block gp-card">${headInput('goals', g, 'whereTitle', 'Where', 'map-pin')}
+      <div class="row gp-where">${field('goals', g, 'where', { placeholder: 'A town, a venue, an address…', cls: 'grow', label: 'Where' })}
+        ${mapUrl ? html`<a class="btn small" href="${mapUrl}" target="_blank" rel="noopener noreferrer">${icon('map')} Map</a>` : ''}</div></section>
+    ${routesBlock('goals', g)}`;
+  const finishHtml = html`<section class="block gp-card"><h4>${icon('folder-kanban')} To finish for this goal</h4>
+      ${projs.length ? html`<ul class="gp-projs">${projs.map((x) => { const pr = projectProgress(ctx.doc, x.id); return html`<li><a href="#/project/${x.id}">${ring(pr.p, 28)}<span class="grow"><b>${emo(x)}${x.title}</b><span class="muted tiny">${pr.done}/${pr.total} cards${x.deadline ? ` · due ${fmtRelDay(x.deadline)}` : ''}</span></span>${icon('chevron-right')}</a></li>`; })}</ul>`
+        : html`<p class="muted small">A project is the concrete work: cards to do, in a board. Make one to move this goal forward.</p>`}
+      <form class="add-row" data-form="goal-project" data-id="${g.id}"><input class="input" name="q" placeholder="New project for this goal" aria-label="New project for this goal"><button class="btn" type="submit">${icon('plus')} Add</button></form>
     </section>
-    ${sectionsBlock('goals', g)}
-    <section class="block gp-card">${headInput('goals', g, 'notesTitle', 'Notes', 'sticky-note')}${textarea('goals', g, 'notes', { placeholder: 'Anything about this goal', rows: 4 })}</section>`;
-  const side = html`
-    <section class="block gp-card"><h4>${icon('settings')} Details</h4>
-      <div class="form-grid one">
+    <section class="block gp-card"><h4>${icon('bell')} Reminders & events</h4>
+      ${rems.length || evs.length ? html`<ul class="linked">
+        ${rems.map((x) => html`<li><a href="#/reminders/${x.id}" class="${x.status === 'done' ? 'done' : ''}">${icon('bell')} ${x.title}${x.due ? ` · ${fmtRelDay(x.due)}` : ''}</a></li>`)}
+        ${evs.map((x) => html`<li><a href="#/calendar/${x.start}">${icon('calendar')} ${x.title} · ${fmtDate(x.start)}</a></li>`)}
+      </ul>` : ''}
+      <button type="button" class="btn small" data-act="goal-add-reminder" data-id="${g.id}">${icon('plus')} Reminder for this goal</button>
+    </section>`;
+  const notesHtml = html`<section class="block gp-card">${headInput('goals', g, 'notesTitle', 'Notes', 'sticky-note')}${textarea('goals', g, 'notes', { placeholder: 'Anything about this goal', rows: 4 })}</section>${sectionsBlock('goals', g)}`;
+  const needs = g.needs || [];
+  const links = (g.links || []).length + (g.chats || []).length;
+  const parts = [
+    { id: 'plan', name: 'Plan', always: true, count: ms.length ? `${ms.filter((m) => m.done).length}/${ms.length}` : '', has: true, html: planHtml },
+    { id: 'needs', name: 'Things I need', count: needs.length || '', has: needs.length > 0, html: html`<div class="gp-card">${checkBlock('goals', g, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Shoes, a headlamp, the entry fee…' })}</div>` },
+    { id: 'where', name: 'Where & route', has: !!(g.where || (g.routes || []).length), count: (g.routes || []).length || '', html: whereHtml },
+    { id: 'links', name: 'Links & chats', count: links || '', has: links > 0, html: html`<div class="gp-card">${linksBlock('goals', g, { hint: 'Paste a link: race page, booking, gear…' })}</div>${chatsBlock('goals', g)}` },
+    { id: 'photos', name: 'Photos', count: gallery.length || '', has: gallery.length > 0, html: galleryBlock('goal', g, gallery) },
+    { id: 'finish', name: 'To finish', count: (projs.length + rems.length + evs.length) || '', has: projs.length + rems.length + evs.length > 0, html: finishHtml },
+    { id: 'notes', name: 'Notes', has: !!(g.notes || (g.sections || []).length), html: notesHtml },
+  ];
+  const details = html`<details class="gp-details"><summary>${icon('settings')} Details: area, status, how it is measured, colour</summary>
+      <div class="form-grid">
         <label>Area ${select('goals', g, 'area', AREAS)}</label>
         <label>Target date ${field('goals', g, 'targetDate', { type: 'date' })}</label>
         <label>Status <select class="ghost sel" data-act="goal-status" data-id="${g.id}">${STATUS.map(([v, t]) => html`<option value="${v}" ${(g.status || 'active') === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
@@ -234,41 +256,14 @@ export function goalPanel(ctx, id) {
         <label class="check-label"><input type="checkbox" data-edit="goals:${g.id}:pinned" ${g.pinned ? raw('checked') : ''}> On the board</label>
       </div>
       ${styleTools('goals', g, { label: 'Goal colour' })}
-    </section>
-    <div class="gp-card">${linksBlock('goals', g, { hint: 'Paste a link: race page, booking, gear…' })}</div>
-    <section class="block gp-card"><h4>${icon('folder-kanban')} To finish for this goal</h4>
-      ${projs.length ? html`<ul class="gp-projs">${projs.map((x) => { const pr = projectProgress(ctx.doc, x.id); return html`<li><a href="#/project/${x.id}">${ring(pr.p, 28)}<span class="grow"><b>${emo(x)}${x.title}</b><span class="muted tiny">${pr.done}/${pr.total} cards${x.deadline ? ` · due ${fmtRelDay(x.deadline)}` : ''}</span></span>${icon('chevron-right')}</a></li>`; })}</ul>`
-        : html`<p class="muted small">A project is the concrete work: cards to do, in a board. Make one to move this goal forward.</p>`}
-      <form class="add-row" data-form="goal-project" data-id="${g.id}"><input class="input" name="q" placeholder="New project for this goal" aria-label="New project for this goal"><button class="btn" type="submit">${icon('plus')} Add</button></form>
-    </section>
-    <section class="block gp-card"><h4>${icon('bell')} Reminders & events</h4>
-      ${rems.length || evs.length ? html`<ul class="linked">
-        ${rems.map((x) => html`<li><a href="#/reminders/${x.id}" class="${x.status === 'done' ? 'done' : ''}">${icon('bell')} ${x.title}${x.due ? ` · ${fmtRelDay(x.due)}` : ''}</a></li>`)}
-        ${evs.map((x) => html`<li><a href="#/calendar/${x.start}">${icon('calendar')} ${x.title} · ${fmtDate(x.start)}</a></li>`)}
-      </ul>` : ''}
-      <button type="button" class="btn small" data-act="goal-add-reminder" data-id="${g.id}">${icon('plus')} Reminder for this goal</button>
-    </section>
-    <section class="block gp-card"><div class="block-head"><h4>${icon('image')} Photos</h4><button type="button" class="btn small" data-act="gallery-add" data-entity="goal" data-id="${g.id}">${icon('upload')} Add</button></div>
-      ${gallery.length ? html`<div class="gallery">${gallery.map((i) => html`<figure><img src="${thumbUrl(i.id) || ''}" alt="${i.caption || 'Photo'}" loading="lazy">
-        <figcaption>${field('images', i, 'caption', { placeholder: 'Caption' })}<button type="button" class="icon-btn small" data-act="gallery-delete" data-id="${i.id}" aria-label="Remove photo">${icon('trash-2')}</button></figcaption></figure>`)}</div>` : html`<p class="muted small">No photos yet.</p>`}
-    </section>`;
+    </details>`;
   const body = html`
-    <div class="cover gp-cover ${cover ? '' : 'none'}" ${cover ? raw(`data-act="goal-focus" data-id="${g.id}" title="Click to set what stays in view"`) : ''} style="${cover ? `background-image:url('${cover}');background-position:${(g.focus || [50, 50]).join('% ')}%` : ''}">
-      <div class="cover-tools">
-        <button type="button" class="btn small" data-act="goal-cover" data-id="${g.id}">${icon('image')} ${cover ? 'Change cover' : 'Add a cover'}</button>
-        ${cover ? html`<button type="button" class="btn small" data-act="goal-cover-remove" data-id="${g.id}">Remove</button>` : ''}
-      </div>
-    </div>
-    <div class="goal-head gp-head" style="${rc(g)}">
-      ${ring(p, 72)}
-      <div class="grow">${field('goals', g, 'title', { cls: 'title-input', label: 'Goal', placeholder: 'Name your goal' })}
-        ${field('goals', g, 'why', { placeholder: 'Why it matters to you', cls: 'why', label: 'Why' })}
-        <div class="gp-facts">${facts}</div></div>
-    </div>
-    <div class="gp">
-      <div class="gp-main">${main}</div>
-      <aside class="gp-side">${side}</aside>
-    </div>`;
+    ${coverHero({ coll: 'goals', rec: g, coverAct: 'goal-cover', titleHtml: html`${field('goals', g, 'title', { cls: 'title-input hero-title', label: 'Goal', placeholder: 'Name your goal' })}
+        ${field('goals', g, 'why', { placeholder: 'Why it matters to you', cls: 'why', label: 'Why' })}`,
+      belowHtml: html`<div class="hero-progress" style="${rc(g)}"><span class="hp-bar"><i style="width:${Math.round(p * 100)}%"></i></span><b class="num">${Math.round(p * 100)}%</b></div>
+        <div class="gp-facts">${facts}</div>` })}
+    ${pageTabs('goals', g, parts)}
+    ${details}`;
   const actionsHtml = html`<button type="button" class="btn small ${g.pinned ? 'on' : ''}" data-act="goal-pin" data-id="${g.id}" aria-pressed="${!!g.pinned}">${g.pinned ? 'On the board' : 'Pin to the board'}</button>
     <button type="button" class="icon-btn" data-act="goal-delete" data-id="${g.id}" aria-label="Delete goal">${icon('trash-2')}</button>`;
   return panelShell({ title: g.title || 'Goal', sub: `${Math.round(p * 100)}%${area ? ` · ${area}` : ''}${isDraftGoal(ctx.doc, g) ? ' · give it a name to keep it' : ''}`, body, actionsHtml, wide: true });

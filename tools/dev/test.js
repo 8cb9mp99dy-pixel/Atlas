@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders', 'note/n1', 'note/missing', 'note/n1?solo=1'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders', 'note/n1', 'note/missing', 'note/n1?solo=1', 'goal/g1', 'goal/g2', 'place/pl1', 'place/pl2', 'project/p1'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
@@ -89,6 +89,19 @@ async function offline(context) {
           await p.waitForTimeout(name === 'calendar' || name === 'places' ? 1500 : 250);
           if (name && !(await p.$('.panel'))) errors.push(`no panel for ${name}`);
           if (shots) await p.screenshot({ path: path.join(__dirname, 'shots', `${label}-${scheme}-${(name || 'board').replace(/[/?=]/g, '-')}.png`), fullPage: !name && label !== 'iphone' });
+        }
+        // 2.0: the note page writes with real boxes: Enter on a box line makes a new box.
+        await p.evaluate(() => { location.hash = '#/note/n1'; });
+        await p.waitForSelector('.nd-line');
+        const lastBox = await p.$$('.nd-row:not(.nd-title) .nd-line');
+        const mark = await p.evaluate(() => [...document.querySelectorAll('.nd-row')].at(-1).dataset.marker.replace(/^\[[xX]\]/, '[ ]'));
+        if (lastBox.length && mark) {
+          const before = await p.evaluate(() => window.__atlas.store.get('notes', 'n1').text);
+          await lastBox[lastBox.length - 1].click(); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('new box');
+          await p.waitForTimeout(900);
+          const after = await p.evaluate(() => window.__atlas.store.get('notes', 'n1').text);
+          if (!after.includes(`${mark}new box`)) errors.push(`note page: Enter did not continue the list (${JSON.stringify(after.slice(0, 80))})`);
+          await p.evaluate((t) => window.__atlas.store.update('notes', 'n1', { text: t }), before);
         }
         // Quick add, palette, a note, Escape.
         await p.evaluate(() => { location.hash = '#/'; });

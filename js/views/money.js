@@ -110,6 +110,12 @@ export function payerLogo(doc, name, { size = '' } = {}) {
 }
 act('income-delete', (el) => removeWithUndo('income', el.dataset.id, 'Income deleted'));
 
+/** MONEY-3 (2.0, the user's pick): the month in one sentence first; the details open below. */
+function moneySentence(sum, month, ym) {
+  const inv = month && month.investedCount ? +month.invested || 0 : null;
+  return html`<p class="money-sentence">In ${ym ? fmtMonth(ym).split(' ')[0] : 'this month'} you earned <b class="num gain">${fmtMoney(sum.earned, { whole: true })}</b>, spent <b class="num">${fmtMoney(sum.spent, { whole: true })}</b>${inv != null ? html` and invested <b class="num">${fmtMoney(inv, { whole: true })}</b>` : ''}. You ${sum.net < 0 ? 'are short' : 'kept'} <b class="num ${sum.net < 0 ? 'loss' : 'gain'}">${fmtMoney(Math.abs(sum.net), { whole: true })}</b>.</p>`;
+}
+act('money-details', (el) => { ui.details = !el.parentElement.open; });
 export function moneyPanel(ctx) {
   const s = ctx.src('trackr');
   const t = s.payload || null;
@@ -128,6 +134,8 @@ export function moneyPanel(ctx) {
       <h3>${key ? fmtMonth(key) : ''}</h3>
       <button type="button" class="icon-btn" data-act="money-month" data-value="${months[idx + 1]?.ym || ''}" ${idx < 0 || idx >= months.length - 1 ? raw('disabled') : ''} aria-label="Next month">${icon('chevron-right')}</button>
     </div>
+    ${moneySentence(sum, key === ctx.td.slice(0, 7) ? t.month : null, key)}
+    <details class="money-details" ${ui.details ? raw('open') : ''}><summary data-act="money-details">Details: every figure, 12 months, where it went, net worth</summary>
     <div class="kpis">
       <div class="kpi"><span class="lbl">Earned · Trackr</span><b class="num big-num gain">${fmtMoney(sum.earned)}</b>${prev ? html`<span class="small muted num">${fmtMoney(sum.earned - prev.in, { sign: true })} vs last month</span>` : ''}</div>
       <div class="kpi"><span class="lbl">Spent · Trackr</span><b class="num big-num">${fmtMoney(sum.spent)}</b>${prev ? html`<span class="small muted num">${fmtMoney(sum.spent - prev.out, { sign: true })} vs last month</span>` : ''}</div>
@@ -142,6 +150,7 @@ export function moneyPanel(ctx) {
     </div>
     <section class="block"><h4>Net worth</h4><div class="nw-row"><b class="num big-num">${fmtMoney(t.netWorth)}</b><span class="nw-spark">${sparkline((t.netWorthTrend || []).map((p) => p.value), { w: 320, h: 50 })}</span></div>
       <p class="muted tiny">Financial net worth from Trackr: without things you own; the invested loan is never counted.</p></section>
+    </details>
     <p class="src-line"><span>Spending and earned come from Trackr (updated ${ago(s.fetchedAt)}). Change them in Trackr.</span>
       <a class="btn small" href="${APPS.trackr}" target="_blank" rel="noopener">Open in Trackr</a></p>`
     : html`<div class="pin-empty"><p>Trackr isn't connected yet, so earned and spent are empty.</p><a class="btn small" href="#/settings/connections">${icon('link')} Connections</a></div>`}

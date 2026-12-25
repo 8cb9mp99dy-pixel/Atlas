@@ -50,6 +50,7 @@ export function bindListKeys(doc = document) {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.isComposing || ev.keyCode === 229) return;
     if (!(el instanceof HTMLTextAreaElement) || el.readOnly || el.disabled) return;
+    if (el.classList.contains('nd-line')) return; // the note page's lines handle Enter themselves (notedoc.js)
     const e = listEnter(el.value, el.selectionStart, el.selectionEnd);
     if (!e) return;
     ev.preventDefault();

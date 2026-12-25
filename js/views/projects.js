@@ -10,6 +10,7 @@ import { addImage, pickImages, imagesOf, thumbUrl, fullUrl } from '../modules/im
 import { go } from '../modules/router.js';
 import { linksBlock, checkBlock, focusSoon } from '../modules/blocks.js';
 import { ago } from '../modules/sources.js';
+import { chatsBlock } from './itempage.js';
 
 export const COLUMNS = [['idea', 'Idea'], ['doing', 'Doing'], ['blocked', 'Blocked'], ['done', 'Done']];
 const COLOURS = ['#E8590C', '#2F6FDE', '#2B8A3E', '#7048E8', '#C2255C', '#0C8599', '#868E96'];
@@ -103,7 +104,8 @@ export function projectsPanel(ctx) {
         ${ring(prog.p, 44)}
         <span class="grow"><b>${p.emoji ? `${p.emoji} ` : ''}${p.title}</b><span class="muted small">${prog.done}/${prog.total} done${p.deadline ? ` · due ${fmtDate(p.deadline)}` : ''} · touched ${ago(projectTouched(ctx.doc, p))}</span>
           ${goalOf(p) ? html`<span class="badge">${icon('target')} ${goalOf(p).title}</span>` : ''}</span>
-        ${stale ? html`<span class="badge warn">stale</span>` : ''}</a></li>`;
+        ${stale ? html`<span class="badge warn">stale</span>` : ''}</a>
+        ${(() => { const nx = nextCard(ctx.doc, p.id); return nx && ui.show === 'open' ? html`<div class="proj-next"><button type="button" class="tf-tick" data-act="card-done" data-id="${nx.id}" aria-label="Done: ${nx.title}" title="Mark done">${icon('check')}</button><span class="muted tiny">Next</span><span class="grow">${nx.title}</span></div>` : ''; })()}</li>`;
     })}</ul>` : html`<p class="muted gd-empty">${ui.show === 'open' ? 'No open project. Name one above.' : 'Nothing finished yet.'}</p>`}`;
   return panelShell({ title: 'To finish', sub: `Your projects · stale = untouched for ${ctx.settings.staleDays || 14} days`, body, wide: true });
 }
@@ -149,7 +151,7 @@ export function projectPanel(ctx, id) {
         <section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('projects', p, 'notes', { placeholder: 'What to do, where to go, who to ask…', rows: 4, label: 'Notes' })}</section>
         <div class="gp-card">${checkBlock('projects', p, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Something you need for it' })}</div>
       </div>
-      <aside class="gp-side"><div class="gp-card">${linksBlock('projects', p)}</div>
+      <aside class="gp-side"><div class="gp-card">${linksBlock('projects', p)}</div><div class="gp-card">${chatsBlock('projects', p)}</div>
         ${goalOf(p) ? html`<a class="gp-card gp-goal" href="#/goal/${p.goalId}">${icon('target')}<span class="grow"><span class="muted tiny">Part of the goal</span><b>${goalOf(p).title}</b></span>${icon('chevron-right')}</a>` : ''}</aside>
     </div>
     <section class="block"><div class="block-head"><h4>Photos</h4><div>

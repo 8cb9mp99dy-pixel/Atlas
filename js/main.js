@@ -61,7 +61,7 @@ function ctx() {
 // The chat inside Atlas was removed (1.4.1): forget its API key and chat on this device.
 try { localStorage.removeItem('atlas-claude'); localStorage.removeItem('atlas-claude-chat'); } catch {}
 
-const KEY_ATTRS = ['data-edit', 'data-lst', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
+const KEY_ATTRS = ['data-nl', 'data-edit', 'data-lst', 'data-filter', 'data-link', 'data-place-search', 'data-go-length', 'data-go-months', 'data-ms-input', 'data-capture'];
 const SCROLLERS = '.panel-body, .pin-body, .kcards, .car-track, .tg-scroll, .world-side';
 const safe = (fn) => { try { return fn(); } catch { return null; } };
 function keyOf(el) {
@@ -433,7 +433,7 @@ function flashTarget(hl, tries = 12) {
 function newNote(text = '') {
   const n = store.add('notes', { text, tint: 'light' });
   go('note', [n.id]);
-  focusSoon(`textarea[data-edit="notes:${n.id}:text"]`);
+  focusSoon(`[data-nl="${n.id}:0"], textarea[data-edit="notes:${n.id}:text"]`);
   return n;
 }
 const dmy = (d) => d.split('-').reverse().join('/');
