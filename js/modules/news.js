@@ -45,7 +45,7 @@ export function newsParse(json, topic, sourceName = '') {
       date: Number.isFinite(d) ? new Date(d).toISOString() : null,
       image: /^https:\/\//.test(img) ? img : '', topic, source, rank,
     };
-  }).filter((it) => it && !isSport(it));
+  }).filter(Boolean).map((it) => (isSport(it) ? { ...it, sport: true } : it));
 }
 
 /** The feeds give small thumbnails (BBC 240 px, The Guardian 140 px), blurry once stretched on
@@ -74,6 +74,7 @@ export function newsMerge(lists, max = 60) {
  * feed's own order first (editors put the biggest story on top), sources taking turns,
  * and the same story from two papers once (by its first words). */
 export function newsTop(items, { max = 7, hours = 36, now = Date.now(), topics = MAIN_TOPICS } = {}) {
+  items = items.filter((it) => !it.sport);
   const fresh = items.filter((it) => topics.includes(it.topic) && (!it.date || now - Date.parse(it.date) < hours * 3600000));
   const pool = fresh.length >= max ? fresh : items.filter((it) => topics.includes(it.topic));
   const key = (t) => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter((w) => w.length > 3).slice(0, 4).join(' ');
@@ -87,6 +88,38 @@ export function newsTop(items, { max = 7, hours = 36, now = Date.now(), topics =
     if (out.length >= max) break;
   }
   return out;
+}
+
+/* ---- 2.0 Phase 6c: news that follows my interests (settings.newsInterests = [{ term, level }]) ---- */
+const foldN = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const LEVEL = { more: 3, less: 1 };
+/** Pure: the stories that match your interests, best first, each with `why` (the words that
+ * picked it). A "hide" word keeps a story out; sport stays out unless an interest names it. */
+export function forYou(items, interests = [], { max = 20, now = Date.now(), hours = 72 } = {}) {
+  const list = (interests || []).filter((x) => x && x.term && (LEVEL[x.level] != null || x.level === 'hide'));
+  if (!list.length) return [];
+  const re = (t) => new RegExp(`(^|[^a-z0-9])${foldN(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+  const terms = list.map((x) => ({ ...x, re: re(x.term) }));
+  const sportOk = terms.some((x) => x.level !== 'hide' && /sport|football|tennis|cycling|formula|rugby|golf|cricket/.test(foldN(x.term)));
+  const out = []; const seen = new Set();
+  for (const it of items) {
+    if (it.sport && !sportOk) continue;
+    if (it.date && now - Date.parse(it.date) > hours * 3600000) continue;
+    const hay = foldN(`${it.title} ${it.text || ''}`);
+    if (terms.some((x) => x.level === 'hide' && x.re.test(hay))) continue;
+    const hits = terms.filter((x) => x.level !== 'hide' && x.re.test(hay));
+    if (!hits.length || seen.has(it.id)) continue;
+    seen.add(it.id);
+    const inTitle = hits.filter((x) => x.re.test(foldN(it.title))).length;
+    out.push({ ...it, why: hits.map((x) => x.term), score: hits.reduce((a, x) => a + LEVEL[x.level], 0) + inTitle });
+  }
+  return out.sort((a, b) => b.score - a.score || String(b.date || '').localeCompare(String(a.date || ''))).slice(0, max);
+}
+/** The "hide" words also keep stories out of Top stories. */
+export function withoutHidden(items, interests = []) {
+  const hide = (interests || []).filter((x) => x && x.level === 'hide' && x.term).map((x) => foldN(x.term));
+  if (!hide.length) return items;
+  return items.filter((it) => { const hay = foldN(`${it.title} ${it.text || ''}`); return !hide.some((h) => hay.includes(h)); });
 }
 
 /* ---- The browser part ---- */

@@ -10,11 +10,11 @@
 // fetches it and merges it record by record.
 // Deployed with JWT check off (claude.ai has no Supabase login); the key is the key.
 
-const SERVER = { name: 'atlas', title: 'Atlas', version: '1.0.0' };
+const SERVER = { name: 'atlas', title: 'Atlas', version: '2.3.0' };
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, accept, mcp-protocol-version, mcp-session-id, authorization' };
 const TZ = 'Europe/Amsterdam';
-const INSTRUCTIONS = 'Atlas is the user\'s personal dashboard (reminders, calendar, goals, places/trips, habits, notes, learning). Read with get_board before adding. Dates YYYY-MM-DD, times HH:MM 24h, Europe/Amsterdam. Atlas cannot change Trackr, Racine or Apple Calendar.';
+const INSTRUCTIONS = 'Atlas is the user\'s personal dashboard (reminders, calendar, goals, places/trips, habits, notes, learning, things to buy, news interests). Read with get_board (or get_item for one goal, trip or note in full) before adding. When the user opened this chat from an Atlas button, the item id is in their message: read it with get_item, propose, and save only what the user agrees to. Nothing can be deleted through this connector. Dates YYYY-MM-DD, times HH:MM 24h, Europe/Amsterdam. Atlas cannot change Trackr, Racine or Apple Calendar.';
 
 /* ---------- Schemas (also used to check what arrives) ---------- */
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -28,7 +28,28 @@ const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, o
 const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const EDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
+const ITEMS = S('One text item', { minLength: 1, maxLength: 300 });
 const TOOLS = [
+  { name: 'get_item', title: 'Read one goal, trip or note', annotations: RO,
+    description: 'Everything about one goal (plan, why, milestones, things needed, links, Claude chats, sections, notes), one trip/place (dates, status, requirements, food, routes, links, notes) or one note (its full text). No money figures from Trackr.',
+    inputSchema: obj({ kind: S('goal, trip or note', { enum: ['goal', 'trip', 'place', 'note'] }), id: ID }, ['kind', 'id']) },
+  { name: 'add_list_items', title: 'Add items to a list', annotations: ADD,
+    description: 'Add items to one list: a goal\'s needs or milestones, a trip\'s requirements or food. Ask the user first. Items already in the list (same words) are skipped.',
+    inputSchema: obj({ kind: S('goal or trip', { enum: ['goal', 'trip', 'place'] }), id: ID, list: S('needs, milestones, requirements or food', { enum: ['needs', 'milestones', 'requirements', 'food'] }),
+      items: { type: 'array', items: ITEMS, minItems: 1, maxItems: 50, description: 'The items, one short text each' } }, ['kind', 'id', 'list', 'items']) },
+  { name: 'add_wish', title: 'Add something to buy', annotations: ADD,
+    description: 'Add an item to the user\'s To buy list.',
+    inputSchema: obj({ title: TITLE, price: { type: 'number', minimum: 0, description: 'Price in euros' }, category: S('Gear, home, clothes…', { maxLength: 60 }),
+      priority: S('Default normal', { enum: ['high', 'normal', 'low'] }), url: S('A shop link (https)', { maxLength: 1000 }), why: NOTES }, ['title']) },
+  { name: 'add_chat_link', title: 'Attach this chat', annotations: ADD,
+    description: 'Attach a Claude chat or project link (https://claude.ai/chat/… or /project/…) to a goal, trip, project or note, so the user finds it again in Atlas.',
+    inputSchema: obj({ kind: S('goal, trip, project or note', { enum: ['goal', 'trip', 'place', 'project', 'note'] }), id: ID, url: S('https://claude.ai/chat/… or https://claude.ai/project/…', { maxLength: 300 }), name: S('A short name', { maxLength: 120 }) }, ['kind', 'id', 'url']) },
+  { name: 'get_news_interests', title: 'Read my news interests', annotations: RO,
+    description: 'The words and subjects the user follows in Atlas News, each with a level: more (a lot), less (a little) or hide.',
+    inputSchema: obj({}) },
+  { name: 'set_news_interests', title: 'Save my news interests', annotations: EDIT,
+    description: 'Replace the user\'s news interests after they agreed. Each: a word or subject and a level more / less / hide. Sport stays hidden unless the user adds it.',
+    inputSchema: obj({ interests: { type: 'array', minItems: 0, maxItems: 40, description: 'The interests', items: obj({ term: S('A word or subject', { minLength: 1, maxLength: 60 }), level: S('more, less or hide', { enum: ['more', 'less', 'hide'] }) }, ['term', 'level']) } }, ['interests']) },
   { name: 'get_board', title: 'Read the Atlas board', annotations: RO,
     description: 'Today\'s date, open reminders, events of the next 60 days, goals with progress, places, habits (done today?), the last 15 notes, learning, recent journal days and countdowns, with their ids. No money figures.',
     inputSchema: obj({}) },
@@ -95,6 +116,17 @@ function checkInput(tool, input) {
       if (p.pattern && !new RegExp(p.pattern).test(s)) throw new Error(`${k} must be ${p === DATE ? 'YYYY-MM-DD' : p === TIME ? 'HH:MM' : 'valid'}.`);
       if (p === DATE && Number.isNaN(Date.parse(`${s}T12:00:00Z`))) throw new Error(`${k} is not a real day.`);
       out[k] = s;
+    } else if (p.type === 'array') {
+      if (!Array.isArray(v)) throw new Error(`${k} must be a list.`);
+      if (p.maxItems && v.length > p.maxItems) throw new Error(`${k}: at most ${p.maxItems}.`);
+      out[k] = v.map((x, i) => {
+        if (p.items.type === 'object') return checkInput({ name: `${k}[${i}]`, inputSchema: p.items }, x);
+        if (typeof x !== 'string' || !x.trim()) throw new Error(`${k}[${i}] must be text.`);
+        if (x.trim().length > (p.items.maxLength || 300)) throw new Error(`${k}[${i}] is too long.`);
+        return x.trim();
+      });
+      if (p.minItems && out[k].length < p.minItems) throw new Error(`${k} is empty.`);
+      continue;
     } else if (p.type === 'number' || p.type === 'integer') {
       const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
       if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`${k} must be a number.`);
@@ -196,6 +228,36 @@ function board(doc, today) {
   };
 }
 
+/** Pure: a Claude chat or project link, or ''. Same as js/views/itempage.js claudeChatUrl. */
+function claudeChatUrl(u) {
+  let url;
+  try { url = new URL(String(u || '').trim().replace(/^(?!https?:)/i, 'https://')); } catch { return ''; }
+  if (url.protocol !== 'https:' || url.hostname !== 'claude.ai' || url.username || url.password || url.port) return '';
+  if (!/^\/(chat|project)\/[A-Za-z0-9-]{6,}\/?$/.test(url.pathname)) return '';
+  return `https://claude.ai${url.pathname.replace(/\/$/, '')}`;
+}
+const COLL = { goal: 'goals', trip: 'places', place: 'places', note: 'notes', project: 'projects' };
+function item(doc, v) {
+  const c = COLL[v.kind];
+  const r = findAlive(doc, c, v.id, v.kind);
+  const list = (xs) => (xs || []).filter(Boolean).map((x) => ({ text: x.t, done: !!x.done, ...(x.kind ? { kind: x.kind } : {}), ...(x.due ? { due: x.due } : {}), ...(x.qty != null && x.qty !== '' ? { qty: x.qty } : {}) }));
+  const links = (r.links || []).map((l) => ({ title: l.title || '', url: l.url }));
+  const chats = (r.chats || []).filter((x) => claudeChatUrl(x.url)).map((x) => ({ name: x.name, url: x.url }));
+  if (c === 'goals') {
+    const ms = alive(doc.milestones).filter((m) => m.goalId === r.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((m) => ({ title: m.title, done: !!m.done, due: m.due || null }));
+    return { kind: 'goal', id: r.id, title: r.title, why: r.why || '', status: r.status || 'active', targetDate: r.targetDate || null, ...goalProgress(doc, r), plan: r.plan || '', where: r.where || '',
+      milestones: ms, needs: list(r.needs), links, claudeChats: chats, sections: (r.sections || []).map((x) => ({ title: x.title, text: x.text })), notes: r.notes || '',
+      projects: alive(doc.projects).filter((p) => p.goalId === r.id).map((p) => ({ id: p.id, title: p.title })) };
+  }
+  if (c === 'places') {
+    const trips = alive(doc.events).filter((e) => e.placeId === r.id).map((e) => ({ start: e.start, end: e.end || e.start }));
+    return { kind: 'trip', id: r.id, name: r.name, city: r.city || '', country: r.country || '', status: r.status || 'wishlist', idealDays: r.idealDays || null, bestMonths: r.bestMonths || [], trips,
+      requirements: list(r.needs), food: list(r.food), routes: (r.routes || []).map((x) => ({ name: x.name || '', kind: x.kind })), links, claudeChats: chats, notes: r.notes || '' };
+  }
+  if (c === 'notes') return { kind: 'note', id: r.id, text: r.text || '', pinned: !!r.pinned, claudeChats: chats };
+  return { kind: v.kind, id: r.id, title: r.title };
+}
+const interestsOf = (doc) => ((doc.settings && doc.settings.newsInterests) || []).filter((x) => x && x.term);
 function search(doc, q) {
   const s = q.trim().toLowerCase();
   const hit = (...xs) => xs.some((x) => String(x || '').toLowerCase().includes(s));
@@ -211,12 +273,67 @@ function search(doc, q) {
   for (const l of alive(doc.learning)) if (hit(l.title, l.notes, l.link)) push('learning', l.id, l.title);
   for (const j of alive(doc.journal)) if (hit(j.text)) push('journal', j.id, j.text, { date: j.date });
   for (const c of alive(doc.countdowns)) if (hit(c.title)) push('countdown', c.id, c.title, { date: c.date });
+  for (const w of alive(doc.wishes)) if (hit(w.title, w.category, w.why)) push('to buy', w.id, w.title, { status: w.status || 'want' });
+  for (const g of alive(doc.goals)) for (const n of g.needs || []) if (n && hit(n.t)) push('goal need', g.id, n.t, { goal: g.title });
+  for (const m of alive(doc.milestones)) if (hit(m.title)) push('milestone', m.goalId, m.title, { done: !!m.done });
+  for (const p of alive(doc.places)) for (const n of [...(p.needs || []), ...(p.food || [])]) if (n && hit(n.t)) push('trip item', p.id, n.t, { trip: p.name });
+  for (const i of alive(doc.items)) if (hit(i.title)) push('project card', i.projectId, i.title);
   return { query: q, results: out.slice(0, 40) };
 }
 
+const READS = {
+  get_board: (doc, v, today) => board(doc, today),
+  search: (doc, v) => search(doc, v.query),
+  get_item: (doc, v) => item(doc, v),
+  get_news_interests: (doc) => ({ interests: interestsOf(doc), note: 'Sport is hidden unless added with level more or less.' }),
+};
 /* ---------- Write tools: change the document, answer one line ---------- */
 const NONE = { freq: 'none', interval: 1 };
+const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const WRITES = {
+  add_list_items(doc, v) {
+    const isGoal = v.kind === 'goal';
+    if (isGoal && !['needs', 'milestones'].includes(v.list)) throw new Error('A goal has needs and milestones.');
+    if (!isGoal && !['requirements', 'food'].includes(v.list)) throw new Error('A trip has requirements and food.');
+    const r = findAlive(doc, COLL[v.kind], v.id, v.kind);
+    const t = nowIso();
+    if (v.list === 'milestones') {
+      const have = new Set(alive(doc.milestones).filter((m) => m.goalId === r.id).map((m) => fold(m.title)));
+      let order = Math.max(0, ...alive(doc.milestones).filter((m) => m.goalId === r.id).map((m) => m.order ?? 0));
+      const add = v.items.filter((x) => !have.has(fold(x)));
+      for (const x of add) addRecord(doc, 'milestones', { goalId: r.id, title: x, due: null, done: false, order: ++order });
+      return `Added ${add.length} milestone${add.length === 1 ? '' : 's'} to '${r.title}'${add.length < v.items.length ? ` (${v.items.length - add.length} already there)` : ''}.`;
+    }
+    const field = v.list === 'food' ? 'food' : 'needs';
+    const cur = Array.isArray(r[field]) ? r[field] : [];
+    const have = new Set(cur.map((x) => fold(x && x.t)));
+    const add = v.items.filter((x) => !have.has(fold(x)));
+    r[field] = [...cur, ...add.map((x) => ({ t: x, done: false }))];
+    r.updatedAt = t;
+    return `Added ${add.length} to ${v.list} of '${r.title || r.name}'${add.length < v.items.length ? ` (${v.items.length - add.length} already there)` : ''}.`;
+  },
+  add_wish(doc, v) {
+    const url = v.url ? (/^https:\/\//i.test(v.url) ? v.url : '') : '';
+    if (v.url && !url) throw new Error('url must start with https://');
+    const w = addRecord(doc, 'wishes', { title: v.title, price: v.price ?? null, url, category: v.category || '', priority: v.priority || 'normal', why: v.why || '', targetDate: '', status: 'want', goalId: '', pocketId: '', coverId: null });
+    return `Added '${w.title}' to To buy (id ${w.id}).`;
+  },
+  add_chat_link(doc, v) {
+    const url = claudeChatUrl(v.url);
+    if (!url) throw new Error('Only links to a Claude chat or project: https://claude.ai/chat/… or https://claude.ai/project/…');
+    const r = findAlive(doc, COLL[v.kind], v.id, v.kind);
+    const chats = Array.isArray(r.chats) ? r.chats : [];
+    if (chats.some((c) => claudeChatUrl(c.url) === url)) return 'This chat is already attached.';
+    r.chats = [...chats, { name: v.name || (url.includes('/project/') ? 'Claude project' : 'Claude chat'), url }];
+    r.updatedAt = nowIso();
+    return `Attached the chat to '${r.title || r.name || 'the note'}'.`;
+  },
+  set_news_interests(doc, v) {
+    const seen = new Set();
+    const list = v.interests.filter((x) => { const k = fold(x.term); if (seen.has(k)) return false; seen.add(k); return true; }).map((x) => ({ term: x.term, level: x.level }));
+    doc.settings = { ...(doc.settings || {}), newsInterests: list, updatedAt: nowIso() };
+    return `Saved ${list.length} news interest${list.length === 1 ? '' : 's'}.`;
+  },
   add_reminder(doc, v) {
     const r = addRecord(doc, 'reminders', { title: v.title, due: v.due || null, time: v.time || null, allDay: !v.time, priority: 'normal', status: 'open', completedAt: null, recurrence: NONE, tags: [], notes: v.notes || '' });
     return `Added reminder '${r.title}'${r.due ? ` for ${r.due}${r.time ? ` ${r.time}` : ''}` : ''} (id ${r.id}).`;
@@ -331,11 +448,10 @@ async function callTool(name, args, hash, env) {
   if (!tool) { const e = new Error(`Unknown tool: ${name}`); e.code = -32602; throw e; }
   const v = checkInput(tool, args);
   const today = todayIn();
-  if (name === 'get_board' || name === 'search') {
+  if (READS[name]) {
     const row = await open(env, hash);
     if (!row) throw new Error('This connector key was turned off in Atlas.');
-    const doc = row.data || {};
-    return name === 'get_board' ? board(doc, today) : search(doc, v.query);
+    return READS[name](row.data || {}, v, today);
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     const row = await open(env, hash);
@@ -405,4 +521,4 @@ async function handle(req, env) {
 if (typeof Deno !== 'undefined') {
   Deno.serve((req) => handle(req, { url: Deno.env.get('SUPABASE_URL'), service: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), fetch }));
 }
-if (typeof module !== 'undefined') module.exports = { handle, TOOLS, checkInput, board, search, WRITES, nextOccurrence };
+if (typeof module !== 'undefined') module.exports = { handle, TOOLS, checkInput, board, search, WRITES, READS, item, claudeChatUrl, nextOccurrence };

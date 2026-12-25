@@ -1,6 +1,7 @@
 // A note on its own page (2.0): #/note/<id>. A wide column to write in (saved while you type,
 // main.js), the boxes to tick, tags, pictures, colour, pin, delete, previous / next, and a
 // button that opens the same page alone in its own window (#/note/<id>?solo=1).
+import { askMenu } from './ask.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { panelShell, act, removeWithUndo, colourPick } from '../modules/ui.js';
@@ -146,7 +147,7 @@ export function notePanel(ctx, id, query = {}) {
           <button type="button" class="btn small" data-act="note-pin" data-id="${n.id}" aria-pressed="${!!n.pinned}">${icon('star')} ${n.pinned ? 'Pinned' : 'Pin first'}</button></div>
         <p class="muted tiny">Written ${fmtDate(String(n.createdAt || '').slice(0, 10))}${n.updatedAt ? ` · changed ${fmtDate(String(n.updatedAt).slice(0, 10))}` : ''}</p></section>
     </aside></div>`;
-  const actionsHtml = html`
+  const actionsHtml = html`${askMenu('note', n)}
     ${nb.prev ? html`<a class="icon-btn" href="#/note/${nb.prev.id}${solo ? '?solo=1' : ''}" aria-label="Previous note" title="Previous note">${icon('chevron-left')}</a>` : ''}
     ${nb.count > 1 ? html`<span class="muted tiny np-count">${nb.index + 1} / ${nb.count}</span>` : ''}
     ${nb.next ? html`<a class="icon-btn" href="#/note/${nb.next.id}${solo ? '?solo=1' : ''}" aria-label="Next note" title="Next note">${icon('chevron-right')}</a>` : ''}

@@ -1,6 +1,7 @@
 // Places to visit: a map and a wall of polaroids, filters, a search to add one (or tap the
 // map), and on each place "When could I go?" — free windows that avoid your calendar and exam
 // weeks, best months first; one tap books it as a trip.
+import { askMenu } from './ask.js';
 import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
@@ -185,7 +186,7 @@ export function placePanel(ctx, id, query = {}) {
         ${p.budget ? html`<span class="gp-fact">${icon('wallet')} ${fmtMoney(p.budget, { whole: true })}</span>` : ''}
         ${reqs.length ? html`<span class="gp-fact">${icon('file-check')} ${reqs.filter((x) => !x.done).length} to do</span>` : ''}</div>` })}
     ${pageTabs('places', p, parts)}`;
-  const actionsHtml = html`<button type="button" class="icon-btn" data-act="place-delete" data-id="${p.id}" aria-label="Delete place">${icon('trash-2')}</button>`;
+  const actionsHtml = html`${askMenu('trip', p)}<button type="button" class="icon-btn" data-act="place-delete" data-id="${p.id}" aria-label="Delete place">${icon('trash-2')}</button>`;
   return panelShell({ title: p.name, sub: [p.city, p.country].filter(Boolean).join(', '), body, actionsHtml, wide: true });
 }
 

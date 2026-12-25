@@ -1,6 +1,7 @@
 // The top bar's box, made helpful: while you type it shows what it will add (with the date and
 // time it understood), lets you add it as something else, and finds what you already have.
 // Empty, it offers the usual things to do. Arrows move, Enter picks, Esc closes.
+import { askLinks, isMacComputer, questionsFor } from '../modules/askclaude.js';
 import { html, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { parseCapture, fmtDay, ymd } from '../modules/dates.js';
@@ -62,7 +63,13 @@ export function searchItems(raw, type = getType()) {
   const rows = [...groups.flatMap((g) => g.rows), ...pages];
   if (rows.length) { rows[0].main = true; rows[0].k = '↵'; }
   else { adds[0].main = true; adds[0].k = '↵'; }
-  return [...rows, ...adds];
+  // 2.0 Phase 6a: ask Claude about what you typed (a new chat with the question written).
+  const ask = { t: `Ask Claude: “${q.slice(0, 80)}”`, i: 'sparkles', k: 'Claude', group: 'Ask', run: () => askOpen(questionsFor('search', { title: q })[0][1]) };
+  return [...rows, ...adds, ask];
+}
+function askOpen(q) {
+  const { app, web } = askLinks(q);
+  if (isMacComputer()) location.href = app; else window.open(web, '_blank', 'noopener');
 }
 function build(q) { return searchItems(q); }
 const partsHtml = (parts, fallback) => (parts ? parts.map((x) => (x.m ? html`<mark>${x.t}</mark>` : x.t)) : fallback);

@@ -4,6 +4,7 @@
 // WISH-0: a picture grid (or a compact list). A name is enough; a pasted link is kept and its
 // site gives a first name (Atlas never reads a shop page: browsers block it, and it would send
 // your link away). "Bought" asks the price paid and moves the item to the history.
+import { askMenu } from './ask.js';
 import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
@@ -155,7 +156,7 @@ export function wishlistPanel(ctx, params = []) {
     ${detail}
     ${list.length ? (ui.view === 'list' ? html`<table class="wish-table"><thead><tr><th>Item</th><th>Price</th><th>Category</th><th>Priority</th><th>Status</th><th>By</th></tr></thead><tbody>${list.map(row)}</tbody></table>`
       : html`<div class="wish-grid">${list.map(card)}</div>`) : html`<p class="muted">${ui.status === 'open' ? 'Nothing on your list. Add the first thing above.' : 'Nothing here yet.'}</p>`}`;
-  return panelShell({ title: 'To buy', sub: `${t.count} wanted · ${fmtMoney(t.total, { whole: true })}`, body, wide: true });
+  return panelShell({ actionsHtml: askMenu('wishes', openRec || {}), title: 'To buy', sub: `${t.count} wanted · ${fmtMoney(t.total, { whole: true })}`, body, wide: true });
 }
 
 /** The board card (hidden at first: add it in Edit layout). */

@@ -324,7 +324,14 @@ export function settingsPanel(ctx, params) {
           <button type="button" class="btn btn-danger" data-act="mcp-off">Disconnect</button></div>`
         : html`<div class="row"><button type="button" class="btn btn-primary" data-act="mcp-make">${icon('plug')} Make my connector link</button></div>`}
         <ol class="steps"><li>Make the link and copy it.</li><li>In Claude: Settings → Connectors → Add custom connector. Name it Atlas, paste the link, Add.</li><li>In a chat, turn Atlas on in the tools menu and ask away. Changes show here within seconds.</li></ol>
-        <p class="warn small">The link is the key: anyone with it can read and change your Atlas. Keep it to yourself; make a new one if it leaks.</p></section>`;
+        <p class="warn small">The link is the key: anyone with it can read and change your Atlas. Keep it to yourself; make a new one if it leaks.</p></section>
+      <section class="block"><h4>${icon('sparkles')} Ask Claude buttons</h4>
+        <p class="small">Goals, trips, notes, To buy, News and the search have an <b>Ask Claude</b> menu: it opens a new chat with the question written (the Claude app on a Mac, claude.ai elsewhere), with the item's id so Claude reads it through the connector above. Claude saves only what you agree to. No amounts or journal text go in the link. Copy the question if nothing opens.</p></section>
+      <section class="block"><h4>${icon('folder-kanban')} My Claude project for Atlas</h4>
+        <p class="small">Paste the link of your own Claude project (claude.ai/project/…). “Open my Claude project” then works from ⌘K.</p>
+        <div class="row"><input class="input grow" name="claude-project" value="${s.claudeProject || ''}" placeholder="https://claude.ai/project/…" aria-label="Link of my Claude project" inputmode="url">
+          <button type="button" class="btn" data-act="claude-project-save">${icon('check')} Save</button>
+          ${s.claudeProject ? html`<button type="button" class="btn btn-primary" data-act="claude-project-open">${icon('external-link')} Open it</button>` : ''}</div></section>`;
   } else if (sec === 'hybrid') {
     const t = s.hybridToken;
     const h = source('hybrid');

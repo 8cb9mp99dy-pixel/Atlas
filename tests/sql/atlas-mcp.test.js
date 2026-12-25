@@ -100,3 +100,41 @@ test('get_board leaves out money goals figures and finished reminders', async ()
   assert.strictEqual(b.goals[0].progress, '50%');
   assert.ok(!JSON.stringify(b.goals).includes('1000'));
 });
+
+test('2.0 tools: read one item, add to its lists, to buy, attach a chat, news interests; nothing deletes', async () => {
+  const { handle, TOOLS } = load();
+  const t0 = '2026-12-01T00:00:00Z';
+  const db = backend({ goals: [{ id: 'g1', title: 'Trail', mode: 'milestones', needs: [{ t: 'Headlamp', done: false }], links: [], deletedAt: null, updatedAt: t0 }],
+    milestones: [{ id: 'm1', goalId: 'g1', title: 'Run 10 km', done: true, order: 1, deletedAt: null }],
+    places: [{ id: 'p1', name: 'Kyoto', needs: [{ t: 'Passport', done: true, kind: 'doc' }], deletedAt: null }], notes: [{ id: 'n1', text: 'Gifts\n[ ] Book', deletedAt: null }],
+    settings: { updatedAt: t0 }, wishes: [] });
+  const tool = async (name, args) => { const r = await rpcCall(handle, db, 'tools/call', { name, arguments: args }); return r.result ? r.result : r.error; };
+  const txt = (r) => r.content[0].text;
+  const g = JSON.parse(txt(await tool('get_item', { kind: 'goal', id: 'g1' })));
+  assert.deepStrictEqual([g.title, g.milestones[0].title, g.needs[0].text], ['Trail', 'Run 10 km', 'Headlamp']);
+  assert.strictEqual(JSON.parse(txt(await tool('get_item', { kind: 'trip', id: 'p1' }))).requirements[0].kind, 'doc');
+  assert.match(JSON.parse(txt(await tool('get_item', { kind: 'note', id: 'n1' }))).text, /\[ \] Book/);
+  assert.strictEqual((await tool('get_item', { kind: 'goal', id: 'nope' })).isError, true);
+  assert.match(txt(await tool('add_list_items', { kind: 'goal', id: 'g1', list: 'needs', items: ['headlamp', 'Gels', 'Poles'] })), /Added 2 .*1 already there/);
+  assert.deepStrictEqual(db.row.data.goals[0].needs.map((x) => x.t), ['Headlamp', 'Gels', 'Poles']);
+  await tool('add_list_items', { kind: 'goal', id: 'g1', list: 'milestones', items: ['Run 21 km'] });
+  assert.deepStrictEqual(db.row.data.milestones.map((m) => [m.title, m.order]), [['Run 10 km', 1], ['Run 21 km', 2]]);
+  await tool('add_list_items', { kind: 'trip', id: 'p1', list: 'food', items: ['Nishiki market'] });
+  assert.strictEqual(db.row.data.places[0].food[0].t, 'Nishiki market');
+  assert.strictEqual((await tool('add_list_items', { kind: 'trip', id: 'p1', list: 'needs', items: ['x'] })).isError, true);
+  assert.strictEqual((await tool('add_list_items', { kind: 'goal', id: 'g1', list: 'needs', items: [] })).isError, true);
+  await tool('add_wish', { title: 'Tent', price: 289, category: 'Gear' });
+  assert.deepStrictEqual([db.row.data.wishes[0].title, db.row.data.wishes[0].status], ['Tent', 'want']);
+  assert.strictEqual((await tool('add_wish', { title: 'x', url: 'javascript:alert(1)' })).isError, true);
+  assert.strictEqual((await tool('add_chat_link', { kind: 'goal', id: 'g1', url: 'https://evil.com/chat/abcdefgh' })).isError, true);
+  await tool('add_chat_link', { kind: 'goal', id: 'g1', url: 'https://claude.ai/chat/abcdef12-3456', name: 'Training plan' });
+  assert.deepStrictEqual(db.row.data.goals[0].chats, [{ name: 'Training plan', url: 'https://claude.ai/chat/abcdef12-3456' }]);
+  await tool('set_news_interests', { interests: [{ term: 'Climate', level: 'more' }, { term: 'climate', level: 'less' }, { term: 'Celebrities', level: 'hide' }] });
+  assert.deepStrictEqual(db.row.data.settings.newsInterests, [{ term: 'Climate', level: 'more' }, { term: 'Celebrities', level: 'hide' }]);
+  assert.notStrictEqual(db.row.data.settings.updatedAt, t0, 'settings stamped, so devices take it');
+  assert.strictEqual(JSON.parse(txt(await tool('get_news_interests', {}))).interests.length, 2);
+  assert.strictEqual((await tool('set_news_interests', { interests: [{ term: 'x', level: 'loads' }] })).isError, true);
+  assert.ok(!TOOLS.some((t) => /delete|remove/.test(t.name)) && TOOLS.every((t) => t.annotations.destructiveHint === false), 'no tool deletes');
+  const s = JSON.parse(txt(await tool('search', { query: 'tent' })));
+  assert.ok(s.results.some((r) => r.kind === 'to buy'));
+});

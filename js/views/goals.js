@@ -1,5 +1,6 @@
 // Goals: a wall of cards with covers, and one goal's page: why, progress (by percent, by
 // milestones, by a number, or from a Trackr pocket), milestones, what's linked, photos, notes.
+import { askMenu } from './ask.js';
 import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
@@ -265,7 +266,7 @@ export function goalPanel(ctx, id) {
         <div class="gp-facts">${facts}</div>` })}
     ${pageTabs('goals', g, parts)}
     ${details}`;
-  const actionsHtml = html`<button type="button" class="btn small ${g.pinned ? 'on' : ''}" data-act="goal-pin" data-id="${g.id}" aria-pressed="${!!g.pinned}">${g.pinned ? 'On the board' : 'Pin to the board'}</button>
+  const actionsHtml = html`${askMenu('goal', g)}<button type="button" class="btn small ${g.pinned ? 'on' : ''}" data-act="goal-pin" data-id="${g.id}" aria-pressed="${!!g.pinned}">${g.pinned ? 'On the board' : 'Pin to the board'}</button>
     <button type="button" class="icon-btn" data-act="goal-delete" data-id="${g.id}" aria-label="Delete goal">${icon('trash-2')}</button>`;
   return panelShell({ title: g.title || 'Goal', sub: `${Math.round(p * 100)}%${area ? ` · ${area}` : ''}${isDraftGoal(ctx.doc, g) ? ' · give it a name to keep it' : ''}`, body, actionsHtml, wide: true });
 }
