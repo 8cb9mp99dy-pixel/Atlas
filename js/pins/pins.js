@@ -15,6 +15,7 @@ import { nextCard } from '../views/projects.js';
 import { LIFE_PINS } from './life.js';
 import { EXTRA_PINS } from './extra.js';
 import { RIVER_PIN } from './river.js';
+import { WISHES_PIN } from '../views/wishlist.js';
 import { applyLook20 } from './look20.js';
 import { emojiBtn } from '../modules/style.js';
 import { colourPick, field } from '../modules/ui.js';
@@ -313,6 +314,7 @@ PINS.push({
 
 PINS.push(...MORE_PINS, ...LIFE_PINS, ...EXTRA_PINS);
 PINS.unshift(RIVER_PIN);
+PINS.push(WISHES_PIN);
 // 2.0: each card in the design the user chose (look20.js); runs once every card is listed.
 queueMicrotask(() => applyLook20(Object.fromEntries(PINS.map((p) => [p.id, p])), { noteParse, notConfigured, sourceLine }));
 

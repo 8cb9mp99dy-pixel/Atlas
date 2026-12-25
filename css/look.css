@@ -308,3 +308,56 @@ h1, h2, .panel-head h2, .pin-title, .hand, .big-num { font-family: var(--serif);
   .hero-title, .hero .title-input { font-size: 1.75rem; }
   .rich-list .ck-list li .grow { flex-basis: calc(100% - 4rem); }
 }
+
+/* ---------- To buy (WISH-0: a picture grid) ---------- */
+.wish-add .input { flex: 1; }
+.wish-sum { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; margin: 0.75rem 0; }
+.wish-bar { gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.wish-bar .seg { display: inline-flex; gap: 2px; }
+.wish-bar .btn.on { background: var(--text); color: var(--bg); }
+.small-sel { min-height: 2rem; padding: 0 0.5rem; }
+.wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.75rem; }
+.wish-card { background: var(--card-2); border-radius: var(--radius); overflow: hidden; display: grid; }
+.wish-card.is-open { outline: 2px solid var(--a-money); }
+.wish-hit { display: block; }
+.wish-pic { display: grid; place-items: end start; height: 8rem; background: center / cover no-repeat; }
+.wish-pic.empty { background: linear-gradient(150deg, color-mix(in srgb, var(--a-money) 70%, white), color-mix(in srgb, var(--a-money) 70%, black)); }
+.wp-name { padding: 0.5rem 0.625rem; color: #fff; font-family: var(--serif); font-weight: 500; font-size: 1.0625rem; line-height: 1.15; }
+.wish-pic.big { height: auto; aspect-ratio: 4 / 3; width: 12rem; border-radius: var(--radius-s); flex: none; }
+.wish-pic.mini { height: 3.5rem; border-radius: 0.5rem; }
+.wish-pic.mini .wp-name { display: none; }
+.wish-txt { padding: 0.5rem 0.625rem 0.625rem; display: grid; gap: 0.125rem; }
+.wish-title { font-weight: 600; }
+.wish-detail .wd-top { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.wish-detail .row { flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.5rem; }
+.wish-edit { margin-top: 0.5rem; }
+.wish-table { width: 100%; border-collapse: collapse; }
+.wish-table th, .wish-table td { text-align: left; padding: 0.5rem 0.375rem; border-bottom: 1px solid var(--hairline); }
+.wish-table tr.is-open td { background: var(--card-2); }
+.wish-mini { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.wish-mini a { display: grid; gap: 0.125rem; color: inherit; text-decoration: none; min-width: 0; }
+.wish-mini .tiny { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) { .wish-pic.big { width: 100%; } }
+
+/* ---------- Import from text ---------- */
+.import-modal { width: min(46rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); overflow: auto; gap: 0.75rem; }
+.import-modal .modal-head { display: flex; justify-content: space-between; align-items: center; }
+.import-modal h2 { font-size: 1.375rem; font-weight: 500; }
+.imp-tools { flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.imp-tools label.btn { cursor: pointer; }
+.imp-text { width: 100%; font-family: var(--mono); font-size: 16px; min-height: 8rem; }
+.imp-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-height: 40vh; overflow: auto; }
+.imp-rows li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.375rem; border-radius: 0.5rem; background: var(--card-2); }
+.imp-rows li.is-bad { box-shadow: inset 3px 0 0 var(--loss); }
+.imp-rows li.is-dup { opacity: .7; }
+.imp-n { min-width: 1.75rem; text-align: right; }
+.imp-line { font-family: var(--mono); font-size: 0.875rem; }
+.imp-why { color: var(--muted); max-width: 40%; }
+.is-bad .imp-why { color: var(--loss); }
+.modal-foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.import-btn { white-space: nowrap; }
+.row-end { display: flex; justify-content: flex-end; gap: 0.5rem; margin-bottom: 0.5rem; }
+.ck-tools { display: flex; justify-content: flex-end; margin: 0.25rem 0; }
+.ck-qty { max-width: 3.5rem; } .ck-price { max-width: 5rem; } .ck-url { max-width: 8rem; color: var(--muted); } .ck-note { max-width: 12rem; color: var(--muted); }
+.ck-list li { flex-wrap: wrap; }
+.wish-hit, .wish-hit:hover { text-decoration: none; color: inherit; }

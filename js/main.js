@@ -28,6 +28,7 @@ import { projectsPanel, projectPanel, dropCard, newProject } from './views/proje
 import { mountRoutes } from './modules/routes.js';
 import { bindListKeys } from './modules/listkeys.js';
 import { notePanel } from './views/note-page.js';
+import { wishlistPanel } from './views/wishlist.js';
 import { placesPanel, placePanel, mountPlacesMap, onPlaceSearch, ui as placesUi } from './views/places.js';
 import { calendarPanel, mountCalendar, newEvent } from './views/calendar.js';
 import { configureCapturePop, refreshCapturePop } from './views/capture-pop.js';
@@ -269,6 +270,7 @@ const PANELS = {
   wellness: (c) => wellnessPanel(c),
   review: (c) => reviewPanel(c),
   exam: (c) => examPanel(c),
+  wishlist: (c, r) => wishlistPanel(c, r.params),
 };
 let panelKey = null;
 function renderPanel(c) {

@@ -133,7 +133,7 @@ export function galleryBlock(entity, rec, list) {
 
 /** A checklist whose items can carry a kind, a due date and a link (trip requirements, food).
  * Items stay { t, done } plus optional { kind, due, url }: old lists keep working. */
-export function richListBlock(coll, rec, fieldName, { title, ico = 'list-checks', placeholder, kinds = [], titleKey = '' }) {
+export function richListBlock(coll, rec, fieldName, { title, ico = 'list-checks', placeholder, kinds = [], titleKey = '', tools = '' }) {
   const list = rec[fieldName] || [];
   const done = list.filter((x) => x.done).length;
   const safeUrl = (u) => { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : s && /^[^\s/]+\.[^\s]+/.test(s) ? `https://${s}` : ''; };
@@ -146,6 +146,7 @@ export function richListBlock(coll, rec, fieldName, { title, ico = 'list-checks'
       <input class="ghost rl-url" data-lst="${coll}:${rec.id}:${fieldName}:${i}:url" value="${x.url || ''}" placeholder="link" aria-label="Link (optional)" inputmode="url">
       ${safeUrl(x.url) ? html`<a class="icon-btn small" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open the link">${icon('external-link')}</a>` : ''}
       <button type="button" class="icon-btn small" data-act="lst-delete" data-coll="${coll}" data-id="${rec.id}" data-field="${fieldName}" data-i="${i}" aria-label="Remove">${icon('x')}</button></li>`)}</ul>` : ''}
+    ${tools ? html`<div class="ck-tools">${tools}</div>` : ''}
     <form class="add-row" data-form="lst-need" data-coll="${coll}" data-id="${rec.id}" data-field="${fieldName}"><input class="input" name="q" placeholder="${placeholder}" aria-label="${placeholder}"><button class="btn" type="submit">${icon('plus')} Add</button></form>
   </section>`;
 }

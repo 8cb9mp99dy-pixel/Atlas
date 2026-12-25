@@ -1,6 +1,7 @@
 // Every card you fill in yourself opens its own page (1.6, the user's ask): habits, focus,
 // countdowns, learning, notes, water & sleep and the week in review. Each page edits everything:
 // the text, an emoji and a colour (with the pipette).
+import { importBtn } from './import.js';
 import { html, raw, icon, escapeHtml } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { panelShell, field, textarea, act, toast, removeWithUndo, colourPick, chip } from '../modules/ui.js';
@@ -35,7 +36,7 @@ export function habitsPanel(ctx) {
   const mon = weekDays(ctx.td)[0];
   const days = Array.from({ length: weeks * 7 }, (_, i) => ymd(addDays(parseYmd(mon), i - (weeks - 1) * 7)));
   const body = html`
-    <div class="row-between"><p class="muted small">Tick a day on the board or here. Weeks start on Monday.</p><button type="button" class="btn btn-primary" data-act="habit-new">${icon('plus')} New habit</button></div>
+    <div class="row-between"><p class="muted small">Tick a day on the board or here. Weeks start on Monday.</p><span class="row">${importBtn('habits')}<button type="button" class="btn btn-primary" data-act="habit-new">${icon('plus')} New habit</button></span></div>
     ${list.length ? html`<div class="hp-list">${list.map((h) => {
       const streak = habitStreak(h.done, ctx.td); const best = bestStreak(h.done); const rate = habitRate(h.done, ctx.td, 30);
       return html`<article class="hp-card" style="${rc(h)}">
@@ -76,7 +77,7 @@ export function countdownsPanel(ctx) {
   const list = alive(ctx.doc.countdowns).map((c) => ({ ...c, days: daysUntil(c.date, ctx.td) })).sort((a, b) => (a.days < 0) - (b.days < 0) || String(a.date || '9999').localeCompare(String(b.date || '9999')));
   const exams = alive(ctx.doc.blocked).filter((b) => (b.end || b.start) >= ctx.td);
   const body = html`
-    <div class="row-between"><p class="muted small">Holidays, a trip, a deadline. Change the name, the date, the emoji and the colour.</p><button type="button" class="btn btn-primary" data-act="countdown-new">${icon('plus')} New countdown</button></div>
+    <div class="row-between"><p class="muted small">Holidays, a trip, a deadline. Change the name, the date, the emoji and the colour.</p><span class="row">${importBtn('countdowns')}<button type="button" class="btn btn-primary" data-act="countdown-new">${icon('plus')} New countdown</button></span></div>
     <div class="cdp-grid">${list.map((c) => { const r = store.get('countdowns', c.id); return html`<article class="cdp-card ${c.days < 0 ? 'is-past' : ''}" style="${rc(c)}">
       <span class="cdp-n num">${c.days < 0 ? '✓' : c.days}</span><span class="muted tiny">${c.days === 0 ? 'today' : c.days === 1 ? 'day to go' : c.days < 0 ? `${-c.days} days ago` : 'days to go'}</span>
       <div class="row">${emojiBtn('countdowns', r)}${field('countdowns', r, 'title', { cls: 'grow cdp-title', label: 'Name' })}</div>
@@ -94,7 +95,7 @@ act('learn-new', () => { const l = store.add('learning', { title: 'Something to 
 export function learningPanel(ctx) {
   const list = alive(ctx.doc.learning).slice().sort((a, b) => ((a.progress || 0) >= 100) - ((b.progress || 0) >= 100));
   const body = html`
-    <div class="row-between"><p class="muted small">${list.filter((l) => (l.progress || 0) >= 100).length} learned · ${list.filter((l) => (l.progress || 0) < 100).length} in progress</p><button type="button" class="btn btn-primary" data-act="learn-new">${icon('plus')} Add</button></div>
+    <div class="row-between"><p class="muted small">${list.filter((l) => (l.progress || 0) >= 100).length} learned · ${list.filter((l) => (l.progress || 0) < 100).length} in progress</p><span class="row">${importBtn('learning')}<button type="button" class="btn btn-primary" data-act="learn-new">${icon('plus')} Add</button></span></div>
     <div class="lp-list">${list.map((l) => html`<article class="lp-card" style="${rc(l)}">
       <div class="row">${emojiBtn('learning', l)}${field('learning', l, 'title', { cls: 'title-input grow', label: 'Title' })}<button type="button" class="icon-btn small" data-act="learn-delete" data-id="${l.id}" aria-label="Remove ${l.title}">${icon('trash-2')}</button></div>
       <div class="form-grid">

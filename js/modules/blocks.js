@@ -113,14 +113,20 @@ export function linksBlock(coll, rec, { title = 'Links', hint = 'Paste a link: a
 }
 
 /** A checklist kept on the record (rec[field] = [{ t, done }]). */
-export function checkBlock(coll, rec, fieldName, { title = 'What I need', titleKey = '', placeholder = 'Add something you need', ico = 'list-checks' } = {}) {
+export function checkBlock(coll, rec, fieldName, { title = 'What I need', titleKey = '', placeholder = 'Add something you need', ico = 'list-checks', tools = '', extras = false } = {}) {
   const list = rec[fieldName] || [];
   const done = list.filter((x) => x.done).length;
   return html`<section class="block ck-block">${headInput(coll, rec, titleKey, title, ico)}${list.length ? html`<span class="ck-count muted tiny">${done}/${list.length} ready</span>` : ''}
     ${list.length ? html`<ul class="ck-list">${list.map((x, i) => html`<li class="${x.done ? 'is-done' : ''}" data-key="ck-${fieldName}-${i}">
       <label class="check"><input type="checkbox" data-act="lst-toggle" data-coll="${coll}" data-id="${rec.id}" data-field="${fieldName}" data-i="${i}" ${x.done ? 'checked' : ''} aria-label="Ready: ${x.t}"><span class="box"></span></label>
       <input class="ghost grow" data-lst="${coll}:${rec.id}:${fieldName}:${i}:t" value="${x.t}" aria-label="Item">
+      ${extras ? html`<input class="ghost ck-qty" data-lst="${coll}:${rec.id}:${fieldName}:${i}:qty" value="${x.qty ?? ''}" placeholder="qty" aria-label="Quantity" inputmode="numeric">
+        <input class="ghost ck-price" data-lst="${coll}:${rec.id}:${fieldName}:${i}:price" value="${x.price ?? ''}" placeholder="€" aria-label="Price" inputmode="decimal">
+        <input class="ghost ck-url" data-lst="${coll}:${rec.id}:${fieldName}:${i}:url" value="${x.url || ''}" placeholder="link" aria-label="Link" inputmode="url">
+        ${normUrl(x.url) ? html`<a class="icon-btn small" href="${normUrl(x.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open the link">${icon('external-link')}</a>` : ''}
+        <input class="ghost ck-note" data-lst="${coll}:${rec.id}:${fieldName}:${i}:note" value="${x.note || ''}" placeholder="note" aria-label="Note">` : ''}
       <button type="button" class="icon-btn small" data-act="lst-delete" data-coll="${coll}" data-id="${rec.id}" data-field="${fieldName}" data-i="${i}" aria-label="Remove">${icon('x')}</button></li>`)}</ul>` : ''}
+    ${tools ? html`<div class="ck-tools">${tools}</div>` : ''}
     <form class="add-row" data-form="lst-need" data-coll="${coll}" data-id="${rec.id}" data-field="${fieldName}"><input class="input" name="q" placeholder="${placeholder}" aria-label="${placeholder}"><button class="btn" type="submit">${icon('plus')} Add</button></form>
   </section>`;
 }

@@ -1,5 +1,6 @@
 // Reminders panel: Today, Upcoming, Overdue, No date, Done; filters; edit everything in place;
 // drag to reorder; repeating reminders make the next one when ticked.
+import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { emojiBtn, rc } from '../modules/style.js';
@@ -202,7 +203,7 @@ export function remindersPanel(ctx, params, query) {
       ${t} <span class="count">${b[k].length}</span></button>`)}</div>
     ${tags.length ? html`<div class="chips">${tags.map((t) => chip(`#${t}`, { on: ui.tag === t, act: 'rem-tag', value: t }))}</div>` : ''}
     <form class="add-row" data-form="quick-reminder"><input name="q" class="input" placeholder="New reminder: Pay rent le 01/01 · Call Tom tomorrow 6pm" aria-label="New reminder" autocomplete="off">
-      <button class="btn btn-primary" type="submit">${icon('plus')} Add</button></form>
+      <button class="btn btn-primary" type="submit">${icon('plus')} Add</button>${importBtn('reminders')}</form>
     ${ui.view === 'byday' ? byDayHtml(b, ctx, row) : rows.length ? html`<ul class="rem-list" data-sortable="reminders">${rows.map(row)}</ul>` : empty(ui.view === 'done' ? 'Nothing finished yet.' : 'Nothing here.', null)}`;
   const apple = ctx.src('apple');
   // A reminder sent from here comes back in the Shortcut's list: show it once, as Atlas's.

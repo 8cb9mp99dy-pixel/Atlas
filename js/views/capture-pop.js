@@ -38,7 +38,7 @@ function preview(type, q) {
   return `"${q}"`;
 }
 // Pages you can jump to by name ("money", "calendar"…).
-const PAGES = [['Money', 'wallet', 'money'], ['Expected income', 'wallet', 'income'], ['Reminders', 'bell', 'reminders'], ['Goals', 'target', 'goals'], ['Projects · To finish', 'folder-kanban', 'projects'],
+const PAGES = [['Money', 'wallet', 'money'], ['To buy · wishlist', 'shopping-bag', 'wishlist'], ['Expected income', 'wallet', 'income'], ['Reminders', 'bell', 'reminders'], ['Goals', 'target', 'goals'], ['Projects · To finish', 'folder-kanban', 'projects'],
   ['Places · Trips', 'map', 'places'], ['Calendar', 'calendar', 'calendar'], ['Notes', 'sticky-note', 'notes'], ['News', 'newspaper', 'news'], ['Journal', 'notebook-pen', 'journal'], ['Habits', 'repeat', 'habits'],
   ['Learning', 'graduation-cap', 'learning'], ['Countdowns', 'hourglass', 'countdowns'], ['Settings', 'settings', 'settings'], ['Exam mode', 'graduation-cap', 'exam']];
 const KIND_ICON = { Reminder: 'bell', Goal: 'target', Milestone: 'flag', Project: 'folder-kanban', Card: 'square-check', Place: 'map-pin', Event: 'calendar', Note: 'sticky-note', Habit: 'repeat', Learning: 'graduation-cap', Countdown: 'hourglass', Journal: 'notebook-pen', Income: 'wallet' };

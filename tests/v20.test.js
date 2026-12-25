@@ -53,7 +53,7 @@ test('search: habits, learning, journal, countdowns and goal details are found, 
   ok(kinds('lire').includes('Habit')); ok(kinds('espagnol').includes('Learning')); ok(kinds('balade').includes('Journal'));
   ok(kinds('vacances').includes('Countdown')); ok(kinds('frontale').includes('Goal · need')); ok(kinds('sorties').includes('Goal'));
   ok(kinds('inscription').includes('Goal · link')); ok(kinds('gels').includes('Goal · section')); ok(kinds('premier').includes('Milestone'));
-  ok(kinds('passeport').includes('Trip · to pack'));
+  ok(kinds('passeport').includes('Trip · requirement'));
   equal(searchAll(DOC, 'frontale')[0].hl, '[data-lst^="goals:g1:needs:0:"]');
 });
 test('search: highlight marks the matching words of the original text', () => {

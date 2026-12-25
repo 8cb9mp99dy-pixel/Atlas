@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const { serve } = require('./serve.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders', 'note/n1', 'note/missing', 'note/n1?solo=1', 'goal/g1', 'goal/g2', 'place/pl1', 'place/pl2', 'project/p1'];
+const PANELS = ['', 'money', 'reminders', 'goals', 'projects', 'places', 'calendar', 'settings', 'settings/connections', 'settings/feed', 'settings/data', 'settings/calendars', 'settings/claude', 'settings/hybrid', 'news', 'journal', 'income', 'habits', 'focus', 'countdowns', 'learning', 'notes', 'wellness', 'review', 'exam', 'settings/backups', 'settings/apple-reminders', 'note/n1', 'note/missing', 'note/n1?solo=1', 'goal/g1', 'goal/g2', 'place/pl1', 'place/pl2', 'project/p1', 'wishlist', 'wishlist/w1'];
 const shots = process.argv.includes('--shots');
 const DEMO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/sources.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/news.json'), 'utf8'));
@@ -103,6 +103,21 @@ async function offline(context) {
           if (!after.includes(`${mark}new box`)) errors.push(`note page: Enter did not continue the list (${JSON.stringify(after.slice(0, 80))})`);
           await p.evaluate((t) => window.__atlas.store.update('notes', 'n1', { text: t }), before);
         }
+        // 2.0: Import from text: a preview first, then one Undo takes it all back.
+        await p.evaluate(() => { location.hash = '#/wishlist'; });
+        await p.click('[data-act="import-open"][data-kind="wishes"]');
+        await p.fill('[data-import-text]', 'Lamp | 35 €\nTent for two | 289 €\n| no name');
+        await p.waitForTimeout(600);
+        const prev = await p.evaluate(() => [document.querySelectorAll('.imp-rows li').length, document.querySelectorAll('.imp-rows li.is-bad').length]);
+        if (prev[0] !== 3 || prev[1] !== 1) errors.push(`import preview: ${prev}`);
+        const n0 = await p.evaluate(() => window.__atlas.store.list('wishes').length);
+        await p.click('[data-act="import-go"]');
+        await p.waitForTimeout(200);
+        const n1 = await p.evaluate(() => window.__atlas.store.list('wishes').length);
+        if (n1 !== n0 + 1) errors.push(`import added ${n1 - n0} (the tent is already there, so 1)`);
+        await p.locator('#toasts [data-act="toast-undo"]').last().click();
+        await p.waitForTimeout(200);
+        if ((await p.evaluate(() => window.__atlas.store.list('wishes').length)) !== n0) errors.push('import undo did not take it back');
         // Quick add, palette, a note, Escape.
         await p.evaluate(() => { location.hash = '#/'; });
         await p.fill('[data-capture]', 'Call Tom tomorrow 18h');

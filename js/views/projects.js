@@ -1,5 +1,6 @@
 // Projects: the list, and one project's page with its board of cards (Idea · Doing · Blocked ·
 // Done) you drag between columns. A card becomes a reminder in one click.
+import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { emojiBtn } from '../modules/style.js';
@@ -131,6 +132,7 @@ export function projectPanel(ctx, id) {
       <label>Goal ${select('projects', p, 'goalId', [['', '—'], ...goals.map((g) => [g.id, g.title])])}</label>
       <div class="colours" role="group" aria-label="Colour">${COLOURS.map((c) => html`<button type="button" class="swatch ${p.colour === c ? 'on' : ''}" style="background:${c}" data-act="project-colour" data-id="${p.id}" data-value="${c}" aria-label="Colour ${c}" aria-pressed="${p.colour === c}"></button>`)}${colourPick(p.colour, { act: 'project-colour', label: 'Your own colour', data: { id: p.id } })}</div>
     </div>
+    <div class="row-end">${importBtn('cards', 'projects', p.id)}</div>
     <div class="kanban" data-kanban="${p.id}">${COLUMNS.map(([col, label]) => {
       const list = cards.filter((c) => (c.column || 'idea') === col);
       return html`<section class="kcol" data-col="${col}" aria-label="${label}">

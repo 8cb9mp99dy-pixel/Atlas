@@ -1,5 +1,6 @@
 // Money panel: a month at a time. Earned and spent come from Trackr (read-only, "Open in
 // Trackr"); Atlas keeps only what is still expected (invoices not paid yet, payslips to come).
+import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { fmtMoney, fmtPct, expectedGroups, monthSummary, INCOME_SECTIONS, PAY_METHODS, incomeSection, sectionTotals, expectedByPayer, siteDomain, parseAmount, incomeVat, incomeAmountPatch, incomeVatToggle, vatByDefault, VAT_RATE } from '../modules/money.js';
@@ -242,6 +243,7 @@ export function incomePanel(ctx) {
   const gl = { late: inSec(g.late), thisMonth: inSec(g.thisMonth), later: inSec(g.later) };
   const recv = inSec(received);
   const body = html`
+    <div class="row-end">${importBtn('income')}</div>
     <div class="gd-kpis">
       <div class="kpi"><span class="lbl">Expected</span><b class="num big-num">${fmtMoney(g.total, { whole: true })}</b><span class="small muted">${g.late.length + g.thisMonth.length + g.later.length} payments</span></div>
       <div class="kpi ${g.late.length ? 'is-late' : ''}"><span class="lbl">Late</span><b class="num big-num ${g.late.length ? 'loss' : ''}">${fmtMoney(sum(g.late), { whole: true })}</b><span class="small muted">${g.late.length ? `${g.late.length} to chase` : 'nothing late'}</span></div>

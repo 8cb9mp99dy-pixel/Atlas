@@ -239,7 +239,7 @@ export function searchAll(doc, q, { limit = 40 } = {}) {
   for (const i of alive(doc.items)) add('Card', i.title, J([i.notes, i.column]), `project/${i.projectId}`, sel(`[data-id="${i.id}"]`));
   for (const p of alive(doc.places)) {
     add('Place', p.name, J([p.city, p.country, p.notes]), `place/${p.id}`);
-    (p.needs || []).forEach((n, i) => n && n.t && add('Trip · to pack', n.t, p.name, `place/${p.id}`, sel(`[data-lst^="places:${p.id}:needs:${i}:"]`)));
+    (p.needs || []).forEach((n, i) => n && n.t && add('Trip · requirement', n.t, p.name, `place/${p.id}`, sel(`[data-lst^="places:${p.id}:needs:${i}:"]`)));
     (p.routes || []).forEach((r) => r && add('Trip · route', r.name, p.name, `place/${p.id}`, sel(`[data-keep="route-${r.id}"]`)));
   }
   for (const e of alive(doc.events)) add('Event', e.title, J([e.notes, e.where]), `calendar/${e.start}`, sel(`[data-id="${e.id}"]`));
@@ -248,6 +248,8 @@ export function searchAll(doc, q, { limit = 40 } = {}) {
   for (const l of alive(doc.learning)) add('Learning', l.title, J([l.notes, l.link]), 'learning', sel(`[data-edit="learning:${l.id}:title"]`));
   for (const c of alive(doc.countdowns)) add('Countdown', c.title, c.date, 'countdowns', sel(`[data-edit="countdowns:${c.id}:title"]`));
   for (const j of alive(doc.journal)) if (String(j.text || '').trim()) add('Journal', j.date, j.text, 'journal', sel(`[data-day="${j.date}"]`));
+  for (const w of alive(doc.wishes)) add(w.status === 'bought' ? 'Bought' : 'To buy', w.title, J([w.category, w.why]), `wishlist/${w.id}`);
+  for (const p of alive(doc.places)) (p.food || []).forEach((n, i) => n && n.t && add('Trip · food', n.t, p.name, `place/${p.id}`, sel(`[data-lst^="places:${p.id}:food:${i}:"]`)));
   for (const i of alive(doc.income)) add('Income', `${i.source || ''} ${i.description || ''}`.trim(), i.invoiceNumber, 'income', sel(`[data-id="${i.id}"]`));
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }

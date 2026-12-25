@@ -1,5 +1,6 @@
 // Goals: a wall of cards with covers, and one goal's page: why, progress (by percent, by
 // milestones, by a number, or from a Trackr pocket), milestones, what's linked, photos, notes.
+import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { goalProgress, realGoals, isDraftGoal, projectProgress } from '../modules/select.js';
@@ -203,7 +204,7 @@ export function goalPanel(ctx, id) {
   ];
   // 2.0 Phase 4 (GOAL-2): the first screen holds the cover, title, why, progress, days left and
   // the next step; everything else is in tabs, and an empty part waits behind "+ Add…".
-  const msHtml = html`<section class="block gp-card"><div class="block-head">${headInput('goals', g, 'msTitle', 'Milestones', 'flag')}<span class="muted tiny">${ms.filter((m) => m.done).length}/${ms.length}</span></div>
+  const msHtml = html`<section class="block gp-card"><div class="block-head">${headInput('goals', g, 'msTitle', 'Milestones', 'flag')}<span class="muted tiny">${ms.filter((m) => m.done).length}/${ms.length}</span>${importBtn('milestones', 'goals', g.id)}</div>
       ${ms.length ? html`<ul class="ms-list" data-sortable="milestones">${ms.map((m) => html`<li data-id="${m.id}" draggable="true" class="${m.done ? 'is-done' : ''}">
         <span class="drag-handle" aria-hidden="true">${icon('grip-vertical')}</span>
         <label class="check"><input type="checkbox" data-act="ms-toggle" data-id="${m.id}" ${m.done ? raw('checked') : ''} aria-label="Done: ${m.title}"><span class="box"></span></label>
@@ -235,7 +236,7 @@ export function goalPanel(ctx, id) {
   const links = (g.links || []).length + (g.chats || []).length;
   const parts = [
     { id: 'plan', name: 'Plan', always: true, count: ms.length ? `${ms.filter((m) => m.done).length}/${ms.length}` : '', has: true, html: planHtml },
-    { id: 'needs', name: 'Things I need', count: needs.length || '', has: needs.length > 0, html: html`<div class="gp-card">${checkBlock('goals', g, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Shoes, a headlamp, the entry fee…' })}</div>` },
+    { id: 'needs', name: 'Things I need', count: needs.length || '', has: needs.length > 0, html: html`<div class="gp-card">${checkBlock('goals', g, 'needs', { title: 'What I need', titleKey: 'needsTitle', placeholder: 'Shoes, a headlamp, the entry fee…', extras: true, tools: importBtn('needs', 'goals', g.id) })}</div>` },
     { id: 'where', name: 'Where & route', has: !!(g.where || (g.routes || []).length), count: (g.routes || []).length || '', html: whereHtml },
     { id: 'links', name: 'Links & chats', count: links || '', has: links > 0, html: html`<div class="gp-card">${linksBlock('goals', g, { hint: 'Paste a link: race page, booking, gear…' })}</div>${chatsBlock('goals', g)}` },
     { id: 'photos', name: 'Photos', count: gallery.length || '', has: gallery.length > 0, html: galleryBlock('goal', g, gallery) },

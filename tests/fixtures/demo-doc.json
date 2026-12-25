@@ -481,5 +481,77 @@
    "updatedAt": "2026-12-01T10:00:00.000Z",
    "deletedAt": null
   }
+ ],
+ "wishes": [
+  {
+   "id": "w1",
+   "title": "Trail shoes",
+   "price": 135,
+   "url": "https://example.org/shoes",
+   "category": "Gear",
+   "priority": "high",
+   "why": "For the half marathon",
+   "targetDate": "2027-02-01",
+   "status": "saving",
+   "goalId": "g1",
+   "pocketId": "",
+   "coverId": null,
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  },
+  {
+   "id": "w2",
+   "title": "Tent for two",
+   "price": 289,
+   "url": "",
+   "category": "Gear",
+   "priority": "normal",
+   "why": "",
+   "targetDate": "",
+   "status": "want",
+   "goalId": "",
+   "pocketId": "",
+   "coverId": null,
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  },
+  {
+   "id": "w3",
+   "title": "Kitchen knife",
+   "price": 79,
+   "url": "",
+   "category": "Home",
+   "priority": "low",
+   "why": "",
+   "targetDate": "",
+   "status": "want",
+   "goalId": "",
+   "pocketId": "",
+   "coverId": null,
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  },
+  {
+   "id": "w4",
+   "title": "Rain jacket",
+   "price": 160,
+   "url": "",
+   "category": "Gear",
+   "priority": "normal",
+   "why": "",
+   "targetDate": "",
+   "status": "bought",
+   "boughtAt": "2026-11-20",
+   "paid": 149,
+   "goalId": "",
+   "pocketId": "",
+   "coverId": null,
+   "createdAt": "2026-12-01T10:00:00.000Z",
+   "updatedAt": "2026-12-01T10:00:00.000Z",
+   "deletedAt": null
+  }
  ]
 }

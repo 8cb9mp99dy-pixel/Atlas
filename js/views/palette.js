@@ -14,6 +14,7 @@ export function configurePalette(opts) { runCapture = opts.capture; newNote = op
 
 const COMMANDS = [
   { t: 'New note on the board', i: 'pencil', run: () => newNote() },
+  { t: 'To buy: everything I want to buy', i: 'shopping-bag', run: () => go('wishlist') },
   { t: 'New reminder', i: 'bell', run: () => focusCapture('reminder') },
   { t: 'New event', i: 'calendar', run: () => focusCapture('event') },
   { t: 'New goal', i: 'target', run: () => document.dispatchEvent(new CustomEvent('atlas:act', { detail: 'new-goal' })) },

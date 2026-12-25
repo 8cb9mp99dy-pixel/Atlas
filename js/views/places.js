@@ -1,6 +1,7 @@
 // Places to visit: a map and a wall of polaroids, filters, a search to add one (or tap the
 // map), and on each place "When could I go?" — free windows that avoid your calendar and exam
 // weeks, best months first; one tap books it as a trip.
+import { importBtn } from './import.js';
 import { html, raw, icon } from '../modules/dom.js';
 import * as store from '../modules/store.js';
 import { MONTH_SHORT, fmtDate, fmtDay, ymd, addDays, parseYmd, daysBetween } from '../modules/dates.js';
@@ -92,6 +93,7 @@ export function placesPanel(ctx) {
   if (ui.tab === 'world') return panelShell({ title: 'Places', sub: 'The countries you\'ve been to, and where you want to go', body: html`${tabs}${worldSection(ctx)}`, wide: true });
   const list = filtered();
   const body = html`${tabs}
+    <div class="row-end">${importBtn('places')}</div>
     <div class="place-search">
       <input class="input" data-place-search value="${ui.search}" placeholder="Add a place: search a city, a park, a museum…" aria-label="Search a place to add" autocomplete="off">
       ${ui.search.trim().length >= 2 ? html`<ul class="results" role="listbox">
@@ -169,8 +171,8 @@ export function placePanel(ctx, id, query = {}) {
   const parts = [
     { id: 'overview', name: 'Overview', always: true, has: true, html: overview },
     { id: 'route', name: 'Route', count: (p.routes || []).length || '', has: (p.routes || []).length > 0, html: routesBlock('places', p) },
-    { id: 'food', name: 'Food', count: food.length || '', has: food.length > 0, html: richListBlock('places', p, 'food', { title: 'Food', ico: 'utensils', placeholder: 'A place to eat, a dish to try, a meal to plan, food and water to carry…', kinds: [['eat', 'Place to eat'], ['dish', 'Dish to try'], ['meal', 'Meal to plan'], ['carry', 'To carry']] }) },
-    { id: 'reqs', name: 'Requirements', count: reqs.length ? `${reqs.filter((x) => x.done).length}/${reqs.length}` : '', has: reqs.length > 0, html: richListBlock('places', p, 'needs', { title: 'Requirements', titleKey: 'needsTitle', ico: 'file-check', placeholder: 'Passport, visa, insurance, train tickets, a room, a headlamp…', kinds: [['doc', 'Document'], ['booking', 'Booking'], ['gear', 'Gear']] }) },
+    { id: 'food', name: 'Food', count: food.length || '', has: food.length > 0, html: richListBlock('places', p, 'food', { title: 'Food', ico: 'utensils', placeholder: 'A place to eat, a dish to try, a meal to plan, food and water to carry…', kinds: [['eat', 'Place to eat'], ['dish', 'Dish to try'], ['meal', 'Meal to plan'], ['carry', 'To carry']], tools: importBtn('food', 'places', p.id) }) },
+    { id: 'reqs', name: 'Requirements', count: reqs.length ? `${reqs.filter((x) => x.done).length}/${reqs.length}` : '', has: reqs.length > 0, html: richListBlock('places', p, 'needs', { title: 'Requirements', titleKey: 'needsTitle', ico: 'file-check', placeholder: 'Passport, visa, insurance, train tickets, a room, a headlamp…', kinds: [['doc', 'Document'], ['booking', 'Booking'], ['gear', 'Gear']], tools: importBtn('reqs', 'places', p.id) }) },
     { id: 'links', name: 'Links & chats', count: links || '', has: links > 0, html: html`<div class="gp-card">${linksBlock('places', p, { hint: 'Paste a link: hotel, guide, tickets…' })}</div>${chatsBlock('places', p)}` },
     { id: 'photos', name: 'Pictures', count: gallery.length || '', has: gallery.length > 0, html: galleryBlock('place', p, gallery) },
     { id: 'notes', name: 'Notes', has: !!p.notes, html: html`<section class="block gp-card"><h4>${icon('sticky-note')} Notes</h4>${textarea('places', p, 'notes', { placeholder: 'What to see, where to sleep, who to ask', rows: 5 })}</section>` },

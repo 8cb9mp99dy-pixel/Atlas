@@ -110,3 +110,41 @@ test('goal and trip pages: only Claude links, empty parts hidden, pictures keep 
   equal(visibleParts(parts).off.map((p) => p.id), ['photos', 'notes']);
   equal([shapeOf({ w: 1600, h: 900 }), shapeOf({ w: 900, h: 1200 }), shapeOf({ w: 1000, h: 1000 }), shapeOf({ w: 4000, h: 1000 }), shapeOf({})], ['landscape', 'portrait', 'square', 'landscape', 'landscape']);
 });
+
+import { parseWishInput, wishTotals, sortWishes } from '../js/views/wishlist.js';
+test('to buy: a name, a price or a link is enough; totals and sorting', () => {
+  equal(parseWishInput('Tent for two 289 €'), { title: 'Tent for two', url: '', price: 289 });
+  equal(parseWishInput('Shoes | 1.234,50'), { title: 'Shoes', url: '', price: 1234.5 });
+  const l = parseWishInput('https://shop.example.com/p/trail-running-shoes-12345678');
+  equal([l.title, l.url, l.price], ['Trail running shoes', 'https://shop.example.com/p/trail-running-shoes-12345678', null]);
+  equal(parseWishInput('https://example.com/').title, 'example.com');
+  equal(parseWishInput(''), null);
+  const w = [{ id: 1, title: 'a', price: 100, category: 'Gear', priority: 'low', status: 'want' }, { id: 2, title: 'b', price: 50, category: 'Home', priority: 'high', status: 'saving' },
+    { id: 3, title: 'c', price: 999, status: 'bought', paid: 900 }, { id: 4, title: 'd', price: 5, status: 'dropped' }];
+  const t = wishTotals(w);
+  equal([t.total, t.count, t.spent], [150, 2, 900]);
+  equal(t.byCat, [['Gear', 100], ['Home', 50]]);
+  equal(sortWishes(w.slice(0, 2), 'priority').map((x) => x.id), [2, 1]);
+  equal(sortWishes(w.slice(0, 2), 'price').map((x) => x.id), [1, 2]);
+});
+
+import { parseImport, templateText, parseDate, csvSplit, IMPORTS } from '../js/modules/importer.js';
+test('import: template, | fields, lists, boxes, csv, comments, problems and duplicates', () => {
+  for (const k of Object.keys(IMPORTS)) { const t = templateText(k); ok(t.startsWith('#') && t.split('\n').filter((l) => l && !l.startsWith('#')).length === 2, k); }
+  const rows = parseImport('# gear\nHeadlamp | 1 | 35 € | example.com/lamp | 200 lumens\n- Shoes | 1 | 1.234,50\n[x] Socks\nheadlamp\n| 3\nTent | lots', 'needs', { existing: ['Water bottle'] });
+  equal(rows[0].values, { t: 'Headlamp', qty: 1, price: 35, url: 'https://example.com/lamp', note: '200 lumens' });
+  equal(rows[1].values.price, 1234.5);
+  ok(rows[2].done && rows[2].values.t === 'Socks', 'a ticked box is done');
+  ok(rows[3].dup && !rows[3].on, 'duplicate unticked');
+  equal(rows[4].error, 'no name');
+  ok(/quantity/.test(rows[5].error) && !rows[5].on, 'bad number explained');
+  equal(parseDate('24/12/2026'), '2026-12-24'); equal(parseDate('2026-02-30'), null); equal(parseDate('1/3/27'), '2027-03-01'); equal(parseDate(''), '');
+  equal(csvSplit('"Kyoto, old town";Kyoto;Japan', ';'), ['Kyoto, old town', 'Kyoto', 'Japan']);
+  const csv = parseImport('Name,City,Country,Status\n"Kyoto, Gion",Kyoto,Japan,planned\nOslo,Oslo,Norway,someday', 'places', { csv: true });
+  equal(csv.length, 2, 'header skipped');
+  equal(csv[0].values, { name: 'Kyoto, Gion', city: 'Kyoto', country: 'Japan', status: 'planned' });
+  ok(/status/.test(csv[1].error));
+  const big = parseImport(Array.from({ length: 520 }, (_, i) => `item ${i}`).join('\n'), 'habits');
+  equal(big.filter((r) => !r.stop).length, 500); ok(big.at(-1).stop);
+  equal(parseImport('<img src=x onerror=alert(1)> | 3 €', 'wishes')[0].values.title, '<img src=x onerror=alert(1)>', 'kept as text');
+});
