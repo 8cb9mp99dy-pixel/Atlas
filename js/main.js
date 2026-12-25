@@ -42,7 +42,7 @@ import { onNews, refreshNews, DEFAULT_TOPICS } from './modules/news.js';
 import { onWeather } from './modules/weather.js';
 import { openPalette, closePalette, paletteOpen, configurePalette } from './views/palette.js';
 import { VERSION } from './modules/version.js';
-import { TABS, TAB_IDS, migrateLayout, defaultBoards, moveCard, placeCard, resizeCard, hideCard, addCard, cardsToAdd, readingOrder, SIZES } from './modules/layout.js';
+import { TABS, TAB_IDS, migrateLayout, defaultBoards, moveCard, placeCard, reorderCard, resizeCard, hideCard, addCard, cardsToAdd, readingOrder, SIZES, HEIGHTS } from './modules/layout.js';
 import { quoteOfDay } from './pins/extra.js';
 
 const board = $('#board');
@@ -133,12 +133,12 @@ const isPhone = () => window.matchMedia('(max-width: 699px)').matches;
 function editBar(id, pos, tab, order) {
   const p = PIN_BY_ID[id];
   const i = order.indexOf(id);
-  const size = pos.h <= SIZES.s ? 's' : pos.h <= SIZES.m ? 'm' : 'l';
+  const size = !pos.mh ? '' : pos.mh <= HEIGHTS.s ? 's' : pos.mh <= HEIGHTS.m ? 'm' : 'l';
   return html`<div class="pin-edit" role="group" aria-label="Arrange ${p.title}">
     <button type="button" class="pe-btn" data-act="layout-move" data-id="${id}" data-value="-1" ${i <= 0 ? raw('disabled') : ''} aria-label="Move ${p.title} earlier" title="Earlier">${icon('arrow-up')}</button>
     <button type="button" class="pe-btn" data-act="layout-move" data-id="${id}" data-value="1" ${i >= order.length - 1 ? raw('disabled') : ''} aria-label="Move ${p.title} later" title="Later">${icon('arrow-down')}</button>
-    <span class="pe-seg" role="group" aria-label="Height">${['s', 'm', 'l'].map((k) => html`<button type="button" class="pe-btn ${size === k ? 'on' : ''}" data-act="layout-size" data-id="${id}" data-value="${k}" aria-pressed="${size === k}" title="${{ s: 'Small', m: 'Medium', l: 'Large' }[k]}">${k.toUpperCase()}</button>`)}</span>
-    <span class="pe-seg pe-width" role="group" aria-label="Width">${[['1/3', 8], ['1/2', 12], ['Full', 24]].map(([t, w]) => html`<button type="button" class="pe-btn ${pos.w === w ? 'on' : ''}" data-act="layout-width" data-id="${id}" data-value="${w}" aria-pressed="${pos.w === w}">${t}</button>`)}</span>
+    <span class="pe-seg" role="group" aria-label="Height (tap again: fit the content)">${['s', 'm', 'l'].map((k) => html`<button type="button" class="pe-btn ${size === k ? 'on' : ''}" data-act="layout-size" data-id="${id}" data-value="${k}" aria-pressed="${size === k}" title="${{ s: 'Small', m: 'Medium', l: 'Large' }[k]}">${k.toUpperCase()}</button>`)}</span>
+    <span class="pe-seg pe-width" role="group" aria-label="Width">${[['1/3', 8], ['1/2', 12], ['2/3', 16], ['Full', 24]].map(([t, w]) => html`<button type="button" class="pe-btn ${pos.w === w ? 'on' : ''}" data-act="layout-width" data-id="${id}" data-value="${w}" aria-pressed="${pos.w === w}">${t}</button>`)}</span>
     <select class="pe-tab" data-act="layout-tab" data-id="${id}" aria-label="Show ${p.title} on">${TABS.map((t) => html`<option value="${t.id}" ${t.id === tab ? raw('selected') : ''}>${t.name}</option>`)}</select>
     <button type="button" class="pe-btn pe-hide" data-act="layout-hide" data-id="${id}" aria-label="Hide ${p.title}" title="Hide">${icon('eye-off')}</button>
   </div>`;
@@ -150,6 +150,7 @@ function renderBoard(c) {
   layout = Object.fromEntries(Object.entries(b.pins).filter(([id]) => PIN_BY_ID[id]));
   const pins = Object.keys(layout).map((id) => PIN_BY_ID[id]);
   board.dataset.tab = tab;
+  board.classList.add('flow');
   board.classList.toggle('is-editing', boardUi.editing);
   board.style.setProperty('--board-h', `${boardHeight(Object.keys(layout).length ? layout : { x: { x: 0, y: 0, w: 1, h: 10 } })}px`);
   const seen = new Set();
@@ -230,7 +231,7 @@ act('tab', (el) => { boardUi.tab = el.dataset.value; try { localStorage.setItem(
 act('layout-edit', () => { boardUi.editing = !boardUi.editing; redrawPins(); if (!boardUi.editing) toast('Layout saved.'); });
 const boardsNow = () => store.getDoc().layout.boards;
 act('layout-move', (el) => setBoards(moveCard(boardsNow(), boardUi.tab, el.dataset.id, +el.dataset.value)));
-act('layout-size', (el) => setBoards(resizeCard(boardsNow(), boardUi.tab, el.dataset.id, { h: SIZES[el.dataset.value] })));
+act('layout-size', (el) => { const cur = boardsNow()[boardUi.tab].pins[el.dataset.id] || {}; const mh = HEIGHTS[el.dataset.value]; setBoards(resizeCard(boardsNow(), boardUi.tab, el.dataset.id, { mh: cur.mh === mh ? null : mh })); });
 act('layout-width', (el) => setBoards(resizeCard(boardsNow(), boardUi.tab, el.dataset.id, { w: +el.dataset.value })));
 act('layout-hide', (el) => {
   const before = boardsNow();
@@ -307,7 +308,8 @@ function renderPanel(c) {
 /* ---------- The top bar ---------- */
 const CAPTURE_TYPES = [['reminder', 'Reminder', 'bell'], ['event', 'Event', 'calendar'], ['note', 'Note', 'pencil'], ['goal', 'Goal', 'target'], ['project', 'Project', 'folder-kanban'], ['place', 'Place', 'map-pin'], ['income', 'Expected income', 'wallet']];
 const PLACEHOLDER = { reminder: 'Search, or start with + to add: call Tom tomorrow 6pm', event: 'Search, or add an event: dinner with Sam friday 20:00', note: 'Search, or write a note', goal: 'Search, or name a goal', project: 'Search, or name a project', place: 'Search, or a place to visit', income: 'Search, or expected income: client 1200' };
-const topUi = { type: 'reminder' };
+const topUi = { type: 'reminder', menu: null };
+const appUpdate = { worker: null }; // a new version waiting (see the service worker at the end)
 function greeting(h) { return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function isoWeek(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); }
@@ -321,6 +323,7 @@ function renderTop(c) {
   const markup = String(html`<div class="top-row"><a class="brand" href="#/" aria-label="Atlas, home"><img src="assets/icons/icon-48.png" alt="" width="34" height="34"></a>
       <span class="brand-sub"><time datetime="${ymdLocal(c.now)}">${LONG_DAY[c.now.getDay()]} ${c.now.getDate()} ${LONG_MONTH[c.now.getMonth()]}</time><span class="wk" title="ISO week">W${isoWeek(c.now)}</span></span>
     <div class="top-actions">
+      ${appUpdate.worker ? html`<button type="button" class="update-btn" data-act="app-update" title="A new version of Atlas is ready">${icon('refresh-cw')} Update</button>` : ''}
       <button type="button" class="icon-btn m-hide" data-act="new-note" title="New note (Shift N)" aria-label="New note">${icon('plus')}</button>
       <a class="exam-btn" href="#/exam" title="Exam mode: a timer and your to-do, nothing else (G E)" aria-label="Exam mode">${icon('graduation-cap')}<span>Exam</span></a>
       <a class="icon-btn" href="#/calendar" title="Calendar (G C)" aria-label="Calendar">${icon('calendar')}</a>
@@ -330,10 +333,11 @@ function renderTop(c) {
       <button type="button" class="icon-btn sync-dot" data-act="sync-now">${icon('cloud')}</button>
       <a class="icon-btn" href="#/settings" title="Settings (G S)" aria-label="Settings">${icon('settings')}</a>
     </div></div>
-    <div class="top-hello"><h1 class="hello">${greeting(h)}</h1><p class="quote-line" title="Quote of the day">“${qText}” · ${qWho}</p></div>
+    <div class="top-hello"><h1 class="hello">${greeting(h)}!</h1><p class="quote-line" title="Quote of the day">“${qText}” · ${qWho}</p></div>
     <form class="capture" data-form="capture" role="search" aria-label="Quick add">
       ${icon('search')}<input name="q" data-capture="top" placeholder="${PLACEHOLDER[topUi.type]}" aria-label="Add a ${topUi.type}" autocomplete="off" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="cap-pop" aria-autocomplete="list">
       <div class="cap-types" role="radiogroup" aria-label="What to add">${CAPTURE_TYPES.map(([k, t, i]) => html`<button type="button" role="radio" aria-checked="${topUi.type === k}" class="cap-type ${topUi.type === k ? 'on' : ''}" data-act="cap-type" data-value="${k}" title="${t}">${icon(i)}<span class="visually-hidden">${t}</span></button>`)}</div>
+      ${topUi.menu ? html`<div class="cap-menu" role="menu" aria-label="${CAPTURE_TYPES.find((x) => x[0] === topUi.menu)[1]}">${CAP_MENUS[topUi.menu].map(([v, t, i]) => html`<button type="button" role="menuitem" data-act="cap-menu" data-value="${v}">${icon(i)} ${t}</button>`)}</div>` : ''}
     </form>
 `);
   const top = $('#topbar');
@@ -492,7 +496,24 @@ act('note-pic', async (el) => {
 });
 act('note-pic-remove', (el) => removeWithUndo('images', el.dataset.id, 'Picture removed'));
 act('toggle-amounts', () => store.setSettings({ hideAmounts: !store.getDoc().settings.hideAmounts }));
-act('cap-type', (el) => { topUi.type = el.dataset.value; $('#topbar')._html = ''; requestAnimationFrame(() => { $('[data-capture]')?.focus(); refreshCapturePop(); }); });
+// 2.4 (the user's ask): each coloured button opens only its own choices.
+const CAP_MENUS = {
+  reminder: [['add', 'Add a reminder…', 'plus'], ['#/reminders', 'All reminders, by day', 'bell'], ['#/reminders?view=overdue', 'Late', 'circle-alert'], ['#/reminders?view=nodate', 'Without a date', 'list-checks'], ['#/settings/apple-reminders', 'Apple Reminders', 'settings']],
+  event: [['add', 'Add an event…', 'plus'], ['#/calendar', 'Calendar · agenda', 'calendar'], ['cal:today', 'Today', 'sun'], ['cal:week', 'This week', 'calendar'], ['cal:month', 'This month', 'calendar'], ['#/settings/calendars', 'Linked calendars', 'link'], ['#/settings/feed', 'Atlas in Apple Calendar', 'link']],
+  note: [['add', 'New note', 'plus'], ['#/notes', 'All notes', 'sticky-note']],
+  goal: [['add', 'New goal…', 'plus'], ['#/goals', 'All goals', 'target']],
+  project: [['add', 'New project…', 'plus'], ['#/projects', 'To finish', 'folder-kanban']],
+  place: [['add', 'Add a place…', 'plus'], ['#/places', 'Places and the world map', 'globe'], ['#/wishlist', 'To buy', 'shopping-bag']],
+  income: [['add', 'Add expected income…', 'plus'], ['#/income', 'Expected income', 'wallet'], ['#/money', 'Money', 'wallet']],
+};
+act('cap-type', (el) => { const k = el.dataset.value; topUi.menu = topUi.menu === k ? null : k; topUi.type = k; $('#topbar')._html = ''; });
+act('cap-menu', (el) => {
+  const v = el.dataset.value; const k = topUi.menu; topUi.menu = null; $('#topbar')._html = '';
+  if (v === 'add') { if (k === 'note') { newNote(); return; } topUi.type = k; requestAnimationFrame(() => { $('[data-capture]')?.focus(); refreshCapturePop(); }); return; }
+  if (v.startsWith('cal:')) { actions['cal-view']?.({ dataset: { value: { today: 'day', week: 'week', month: 'month' }[v.slice(4)] } }); location.hash = `#/calendar/${today()}`; return; }
+  location.hash = v;
+});
+document.addEventListener('click', (e) => { if (topUi.menu && !e.target.closest('.cap-types, .cap-menu')) { topUi.menu = null; $('#topbar')._html = ''; scheduleRender(); } });
 document.addEventListener('atlas:act', (e) => { actions[e.detail]?.(document.body); scheduleRender(); });
 document.addEventListener('atlas:capture', (e) => { topUi.type = e.detail; $('#topbar')._html = ''; render(); $('[data-capture]')?.focus(); });
 
@@ -649,7 +670,7 @@ const paired = takePairingFromHash();
 seed();
 route = parseHash(location.hash);
 document.body.classList.toggle('is-solo', route.query.solo === '1');
-wireBoard(board, (id) => layout[id], (id, pos) => setBoards(placeCard(boardsNow(), boardUi.tab, id, pos)));
+wireBoard(board, (id) => layout[id], (id, pos) => setBoards(placeCard(boardsNow(), boardUi.tab, id, pos)), (id, before) => setBoards(reorderCard(boardsNow(), boardUi.tab, id, before)));
 store.subscribe(scheduleRender);
 onSources(scheduleRender);
 onNews(scheduleRender);
@@ -686,17 +707,28 @@ document.addEventListener('visibilitychange', () => {
 // Every minute: the day can change, and "3 min ago" moves on.
 setInterval(() => { if (document.visibilityState === 'visible') scheduleRender(); }, 60000);
 
-// Offline app: the service worker keeps the page; a new version asks before it reloads.
+// Offline app: the service worker keeps the page. A new version shows an "Update" button in the
+// top bar (2.4, the user's ask) until you press it; Atlas looks for one every 20 minutes and when
+// you come back to it.
+function offerUpdate(w) {
+  appUpdate.worker = w;
+  $('#topbar')._html = '';
+  scheduleRender();
+  toast('A new version of Atlas is ready.', { undo: () => w.postMessage('skip'), undoLabel: 'Update now', undoIcon: 'refresh-cw', ms: 15000 });
+}
+act('app-update', () => { if (appUpdate.worker) appUpdate.worker.postMessage('skip'); else location.reload(); });
 if ('serviceWorker' in navigator && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
   navigator.serviceWorker.register('sw.js').then((reg) => {
+    if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
       w?.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) {
-          toast('A new version of Atlas is ready.', { undo: () => w.postMessage('skip'), undoLabel: 'Reload', undoIcon: 'refresh-cw', ms: 60000 });
-        }
+        if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w);
       });
     });
+    const check = () => reg.update().catch(() => {});
+    setInterval(check, 20 * 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   }).catch(() => {});
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });

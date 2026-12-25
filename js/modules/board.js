@@ -74,7 +74,7 @@ export function findSpot(placed, size, maxY = 200) {
 export function pinFrame({ id, title, kind = 'card', tint = '', icon: ico = '', body, tools = '', pos, z = 1, label, href = '', edit = '' }) {
   const ext = /^https?:/.test(href);
   return html`<article class="pin pin-${kind} ${tint ? `tint-${tint}` : ''}" data-pin="${id}" aria-label="${label || title}"
-    style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};z-index:${z}">
+    style="--x:${pos.x};--y:${pos.y};--w:${pos.w};--h:${pos.h};--span:${Math.max(4, Math.min(12, Math.round(pos.w / 2)))};${pos.mh ? `--minh:${pos.mh}px;` : ''}z-index:${z}">
     <header class="pin-head">
       <button type="button" class="pin-grip" data-grip="${id}" aria-label="Move or resize ${title}: arrow keys move, Shift + arrows resize" title="Drag to move">${icon('grip-vertical')}</button>
       ${href ? html`<a class="pin-open" href="${href}" ${ext ? raw('target="_blank" rel="noopener"') : ''} title="${ext ? `Open ${title} in its app` : `Open ${title}`}">${ico ? html`<span class="pin-ico" aria-hidden="true">${icon(ico)}</span>` : ''}<h3 class="pin-title">${title}</h3><span class="pin-open-ico" aria-hidden="true">${icon(ext ? 'external-link' : 'chevron-right')}</span></a>`
@@ -101,7 +101,10 @@ function colWidth(board) { return (board.clientWidth - 2.75 * remPx()) / COLS; }
 let savePos = () => {};
 const topZ = () => 1;
 
-export function wireBoard(board, getPos, onPlace) {
+// 2.1 (the user's ask, 25 Dec 2026: "blocks not stuck together, can't resize"): the board flows
+// as a 12-column grid with no holes (board.flow, CSS). Dragging a card drops it before the card
+// under the pointer (onReorder); its corner changes its width (in twelfths) and height.
+export function wireBoard(board, getPos, onPlace, onReorder = () => {}) {
   savePos = (id, pos) => onPlace(id, clampPin({ ...pos }));
   board.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !board.classList.contains('is-editing') || window.matchMedia('(max-width: 699px)').matches) return;
@@ -117,7 +120,7 @@ export function wireBoard(board, getPos, onPlace) {
     if (!el) return;
     e.preventDefault();
     const start = { ...getPos(id) };
-    drag = { id, mode, el, start, sx: e.clientX, sy: e.clientY, cw: colWidth(board), rh: rowPx(), moved: false };
+    drag = { id, mode, el, start, sx: e.clientX, sy: e.clientY, cw: colWidth(board), rh: rowPx(), moved: false, w0: el.offsetWidth, h0: el.offsetHeight };
     el.classList.add(mode === 'move' ? 'is-moving' : 'is-sizing');
     el.style.zIndex = 9999;
     el.setPointerCapture(e.pointerId);
@@ -126,6 +129,23 @@ export function wireBoard(board, getPos, onPlace) {
     if (!drag) return;
     const dx = e.clientX - drag.sx; const dy = e.clientY - drag.sy;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (board.classList.contains('flow')) {
+      if (drag.mode === 'move') {
+        drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.02)`;
+        board.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before'));
+        drag.el.style.pointerEvents = 'none';
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pin]');
+        drag.el.style.pointerEvents = '';
+        if (over && over !== drag.el) over.classList.add('drop-before');
+      } else {
+        const col = board.clientWidth / 12;
+        const span = Math.max(3, Math.min(12, Math.round((drag.w0 + dx) / col)));
+        drag.el.style.setProperty('--span', span);
+        drag.el.style.minHeight = `${Math.max(140, drag.h0 + dy)}px`;
+        drag.span = span; drag.hpx = Math.max(140, drag.h0 + dy);
+      }
+      return;
+    }
     if (drag.mode === 'move') {
       drag.el.style.transform = `translate(${dx}px, ${dy}px) rotate(0deg) scale(1.02)`;
     } else {
@@ -141,6 +161,14 @@ export function wireBoard(board, getPos, onPlace) {
     d.el.classList.remove('is-moving', 'is-sizing');
     d.el.style.transform = '';
     if (!d.moved) { d.el.style.zIndex = d.start.z || 1; return; }
+    if (board.classList.contains('flow')) {
+      d.el.style.zIndex = '';
+      const target = board.querySelector('.drop-before');
+      board.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before'));
+      if (d.mode === 'move') { if (target) onReorder(d.id, target.dataset.pin); return; }
+      if (d.span) onPlace(d.id, clampPin({ ...d.start, w: d.span * 2, mh: Math.round(d.hpx) }));
+      return;
+    }
     const dx = e.clientX - d.sx; const dy = e.clientY - d.sy;
     const pos = { ...d.start, z: topZ() + 1 };
     if (d.mode === 'move') { pos.x = d.start.x + Math.round(dx / d.cw); pos.y = d.start.y + Math.round(dy / d.rh); }

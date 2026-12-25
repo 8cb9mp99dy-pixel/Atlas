@@ -47,7 +47,7 @@ export function reflow(pos, order) {
     let y = 0;
     const placed = Object.values(out);
     while (placed.some((q) => overlaps(q, { x, y, w, h }))) y++;
-    out[id] = { x, y, w, h };
+    out[id] = { x, y, w, h, ...(p.mh ? { mh: p.mh } : {}) };
   }
   return out;
 }
@@ -64,7 +64,7 @@ export function pack(pos, order) {
     for (let y = 0; !spot && y < 2000; y++) {
       for (let x = 0; x + w <= COLS; x++) { const c = { x, y, w, h }; if (!placed.some((q) => overlaps(q, c))) { spot = c; break; } }
     }
-    out[id] = spot;
+    out[id] = p.mh ? { ...spot, mh: p.mh } : spot;
   }
   return out;
 }
@@ -146,7 +146,7 @@ export function moveCard(boards, tab, id, dir) {
 export function placeCard(boards, tab, id, pos) {
   const b = copy(boards);
   const w = clampW(pos.w);
-  const p = { x: Math.max(0, Math.min(COLS - w, Math.round(pos.x))), y: Math.max(0, Math.round(pos.y)), w, h: Math.max(5, Math.round(pos.h)) };
+  const p = { x: Math.max(0, Math.min(COLS - w, Math.round(pos.x))), y: Math.max(0, Math.round(pos.y)), w, h: Math.max(5, Math.round(pos.h)), ...(pos.mh ? { mh: Math.round(pos.mh) } : {}) };
   const pins = { ...b[tab].pins, [id]: p };
   const order = [id, ...readingOrder(pins).filter((k) => k !== id)];
   // The card keeps its place; the others flow around it, top to bottom.
@@ -160,12 +160,27 @@ export function placeCard(boards, tab, id, pos) {
   b[tab].pins = out;
   return b;
 }
+/** Drag in the flowing board: `id` goes just before `before` (reading order); sizes stay. */
+export function reorderCard(boards, tab, id, before) {
+  const b = copy(boards);
+  const order = readingOrder(b[tab].pins).filter((k) => k !== id);
+  const i = order.indexOf(before);
+  order.splice(i < 0 ? order.length : i, 0, id);
+  const pins = {};
+  order.forEach((k, n) => { pins[k] = { ...b[tab].pins[k], x: 0, y: n * 2 }; });
+  b[tab].pins = pins;
+  return b;
+}
 /** Phone and buttons: S / M / L heights, or full width on a computer. */
 export const SIZES = { s: 9, m: 14, l: 22 };
-export function resizeCard(boards, tab, id, { w, h }) {
+/** Heights you choose in Edit layout (px); none = the card fits its content. */
+export const HEIGHTS = { s: 220, m: 360, l: 520 };
+export function resizeCard(boards, tab, id, { w, h, mh }) {
   const cur = boards[tab]?.pins?.[id];
   if (!cur) return copy(boards);
-  return placeCard(boards, tab, id, { ...cur, w: w ?? cur.w, h: h ?? cur.h });
+  const next = { ...cur, w: w ?? cur.w, h: h ?? cur.h };
+  if (mh !== undefined) { if (mh) next.mh = mh; else delete next.mh; }
+  return placeCard(boards, tab, id, next);
 }
 export function hideCard(boards, tab, id) {
   const b = copy(boards);
