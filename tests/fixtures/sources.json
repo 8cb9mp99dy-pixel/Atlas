@@ -318,13 +318,15 @@
       "id": "pk1",
       "name": "Japan trip",
       "saved": 1400,
-      "target": 3000
+      "target": 3000,
+      "icon": "💶"
      },
      {
       "id": "pk2",
       "name": "New laptop",
       "saved": 620,
-      "target": 1500
+      "target": 1500,
+      "icon": "💶"
      }
     ],
     "netWorthDaily": [
@@ -7569,7 +7571,60 @@
       "change": -41.2,
       "value": 1288
      }
-    }
+    },
+    "cash": {
+     "total": 6420,
+     "accounts": [
+      {
+       "id": "a1",
+       "name": "Demo Bank",
+       "kind": "bank",
+       "currency": "EUR",
+       "main": 3100,
+       "pockets": 2900,
+       "total": 6000
+      },
+      {
+       "id": "a2",
+       "name": "Cash wallet",
+       "kind": "cash",
+       "currency": "EUR",
+       "main": 420,
+       "pockets": 0,
+       "total": 420
+      }
+     ]
+    },
+    "goals": [
+     {
+      "id": "tg1",
+      "name": "Holiday fund",
+      "icon": "🏖",
+      "target": 2000,
+      "current": 1450,
+      "pct": 73,
+      "left": 550,
+      "perMonth": 150,
+      "months": 3.7,
+      "status": "on",
+      "targetDate": "2027-06-01",
+      "daysLeft": 178
+     },
+     {
+      "id": "tg2",
+      "name": "Emergency buffer",
+      "icon": "🛟",
+      "target": 6000,
+      "current": 2900,
+      "pct": 48,
+      "left": 3100,
+      "perMonth": 100,
+      "months": 31,
+      "status": "behind",
+      "targetDate": "2027-12-01",
+      "daysLeft": 361
+     }
+    ]
    }
   },
   "racine": {

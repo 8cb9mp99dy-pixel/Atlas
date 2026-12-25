@@ -106,3 +106,33 @@ test('Trackr summary: invested this month follows Trackr (ticked only, broker/ex
   assert.strictEqual(none.month.invested, 0);
   assert.strictEqual(none.month.investedCount, 0);
 });
+
+test('Trackr summary 2.5: cash per account, pockets, Trackr goals with their pace and status', async () => {
+  const { trackrSummary } = await import(path.join(ROOT, 'supabase/functions/atlas-sources/summaries.js'));
+  const day = (d, pos, extra = {}) => ({ date: d, netWorth: 1000, pos, ...extra });
+  const data = {
+    accounts: [
+      { id: 'a1', name: 'Main bank', currency: 'EUR', balance: 1200, pockets: [{ id: 'p1', name: 'Holiday', amountSaved: 800, targetAmount: 1000, icon: '🏖', color: '#2F5FA8' }, { id: 'p2', name: 'Old', amountSaved: 50, finishedAt: '2026-01-01' }] },
+      { id: 'a2', name: 'Wallet', kind: 'cash', currency: 'EUR', balance: 60, pockets: [] },
+      { id: 'a3', name: 'Closed', archived: true, balance: 999 },
+    ],
+    goals: [
+      { id: 'g1', name: 'Holiday', pocket: 'pk:a1:p1', targetDate: '2027-03-01' },
+      { id: 'g2', name: 'House', target: 50000, links: ['acc:a1'], targetDate: '2027-01-01' },
+      { id: 'g3', name: 'Bike', target: 900, reachedAt: '2026-11-01', reachedAmount: 900 },
+      { id: 'g4', name: 'Gone', deleted: true },
+    ],
+    history: [day('2026-09-10', { 'acc:a1': 1000, 'pk:a1:p1': 200, 'pk:a1:p2': 50 }), day('2026-12-04', { 'acc:a1': 1200, 'pk:a1:p1': 800 })],
+    budgetTransactions: [],
+  };
+  const s = trackrSummary({ data }, '2026-12-05');
+  assert.strictEqual(s.cash.total, 2110, 'balances plus every pocket, archived out');
+  assert.deepStrictEqual(s.cash.accounts.map((a) => [a.name, a.main, a.pockets, a.total, a.kind]), [['Main bank', 1200, 850, 2050, 'bank'], ['Wallet', 60, 0, 60, 'cash']]);
+  assert.deepStrictEqual(s.pockets.map((p) => [p.name, p.saved, p.target, p.icon, p.color]), [['Holiday', 800, 1000, '🏖', '#2F5FA8']]);
+  const g = Object.fromEntries(s.goals.map((x) => [x.id, x]));
+  assert.ok(!g.g4);
+  assert.deepStrictEqual([g.g1.current, g.g1.target, g.g1.pct, g.g1.status], [800, 1000, 80, 'on'], 'a pocket goal: its pocket, on track at its pace');
+  assert.strictEqual(g.g2.current, 2050); assert.strictEqual(g.g2.status, 'behind');
+  assert.deepStrictEqual([g.g3.status, g.g3.pct], ['done', 100]);
+  assert.strictEqual(s.goals.at(-1).id, 'g3', 'reached last');
+});

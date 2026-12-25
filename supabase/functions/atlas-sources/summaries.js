@@ -108,10 +108,83 @@ export function trackrSummary(raw, todayYmd) {
     for (const p of a.pockets || []) {
       if (!p || p.deleted || p.finishedAt || p.closed) continue;
       const toE = (v) => txEUR({ amount: v, currency: a.currency || 'EUR' }, rates);
-      pockets.push({ id: `${a.id}:${p.id}`, name: p.name || 'Pocket', account: a.name || '', saved: round(toE(p.amountSaved || 0)), target: p.targetAmount ? round(toE(p.targetAmount)) : null });
+      pockets.push({ id: `${a.id}:${p.id}`, name: p.name || 'Pocket', account: a.name || '', saved: round(toE(p.amountSaved || 0)), target: p.targetAmount ? round(toE(p.targetAmount)) : null, icon: String(p.icon || '').slice(0, 8), color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '' });
     }
   }
-  return { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets, portfolio: portfolioSummary(data, hist) };
+  return { month, months, netWorth, netWorthTrend, netWorthDaily, netWorthPeak, pockets, cash: cashSummary(data, rates), goals: goalsSummary(data, hist, rates, todayYmd), portfolio: portfolioSummary(data, hist) };
+}
+
+/** 2.5 (the user's ask): the money in the bank, per account (main balance + its pockets), in euros. */
+export function cashSummary(data, rates = {}) {
+  const accounts = [];
+  for (const a of data.accounts || []) {
+    if (!a || a.deleted || a.archived || a.closed) continue;
+    const toE = (v) => txEUR({ amount: v, currency: a.currency || 'EUR' }, rates);
+    const inPockets = (a.pockets || []).filter((p) => p && !p.deleted).reduce((t, p) => t + (+p.amountSaved || 0), 0);
+    const total = (+a.balance || 0) + inPockets;
+    accounts.push({ id: a.id, name: a.name || 'Account', kind: a.kind === 'cash' ? 'cash' : 'bank', currency: a.currency || 'EUR', main: round(toE(+a.balance || 0)), pockets: round(toE(inPockets)), total: round(toE(total)) });
+  }
+  accounts.sort((x, y) => y.total - x.total);
+  return { total: round(accounts.reduce((t, a) => t + a.total, 0)), accounts };
+}
+/** Trackr's goals (Plan → Goals): saved against the target, the date aimed at, and the pace.
+ * The same rules as Trackr's goals.js goalState, read from the data and the daily history. */
+export function goalsSummary(data, hist = [], rates = {}, todayYmd = '') {
+  const acc = (id) => (data.accounts || []).find((a) => a && a.id === id);
+  const eur = (a, v) => txEUR({ amount: +v || 0, currency: (a && a.currency) || 'EUR' }, rates);
+  const pocketOf = (ref) => { const [, a, p] = String(ref || '').split(':'); const A = acc(a); const P = A && (A.pockets || []).find((x) => x && x.id === p); return P ? { a: A, p: P } : null; };
+  const entriesOf = (kind, x) => (data.assetEntries || []).filter((e) => (kind === 'brk' ? e.broker === x : e.assetId === x)).map((e) => `e:${e.id}`);
+  const onDay = (id, h) => {
+    if (!h) return null;
+    const [kind, x] = id.split(':');
+    if (kind === 'nw') return typeof h.netWorth === 'number' ? h.netWorth : null;
+    if (kind === 'pf') return typeof h.portfolioValue === 'number' ? h.portfolioValue : null;
+    if (!h.pos) return null;
+    const sum = (test) => Object.keys(h.pos).filter(test).reduce((t, k) => t + (+h.pos[k] || 0), 0);
+    if (kind === 'crypto') return sum((k) => k.startsWith('c:'));
+    if (kind === 'acc') return sum((k) => k === `acc:${x}` || k.startsWith(`pk:${x}:`));
+    if (kind === 'pk') return +h.pos[id] || 0;
+    if (kind === 'main') return +h.pos[`acc:${x}`] || 0;
+    if (kind === 'brk') { const ids = entriesOf('brk', x); return sum((k) => ids.includes(k) || k === `bc:${x}`); }
+    if (kind === 'a') { const ids = entriesOf('a', x); return sum((k) => ids.includes(k)); }
+    if (kind === 'c') return sum((k) => k.startsWith(`c:${x}@`));
+    return null;
+  };
+  const now = (id) => {
+    const [kind, x, y] = id.split(':');
+    if (kind === 'acc') { const a = acc(x); return a ? eur(a, (+a.balance || 0) + (a.pockets || []).reduce((t, p) => t + (+p.amountSaved || 0), 0)) : 0; }
+    if (kind === 'main') { const a = acc(x); return a ? eur(a, a.balance) : 0; }
+    if (kind === 'pk') { const pk = pocketOf(`pk:${x}:${y}`); return pk ? eur(pk.a, pk.p.amountSaved) : 0; }
+    return onDay(id, hist[hist.length - 1]) || 0;
+  };
+  const daysTo = (d) => (d && todayYmd ? Math.round((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${todayYmd}T12:00:00Z`)) / 86400000) : null);
+  const out = [];
+  for (const g of data.goals || []) {
+    if (!g || g.deleted || g.archived) continue;
+    const pk = pocketOf(g.pocket);
+    const target = round(pk && +pk.p.targetAmount > 0 ? eur(pk.a, pk.p.targetAmount) : +g.target || 0);
+    const links = Array.isArray(g.links) && g.links.length ? g.links : g.pocket ? [g.pocket] : [];
+    if (g.reachedAt) { out.push({ id: g.id, name: g.name || 'Goal', icon: String(g.icon || '').slice(0, 8), target, current: round(+g.reachedAmount || target), pct: 100, status: 'done', targetDate: g.targetDate || null, daysLeft: null, reachedAt: g.reachedAt }); continue; }
+    const current = round(links.reduce((t, id) => t + now(id), 0));
+    // Pace: what the followed money grew per month over about 3 months (Trackr does the same).
+    const from = todayYmd ? new Date(Date.parse(`${todayYmd}T12:00:00Z`) - 91 * 86400000).toISOString().slice(0, 10) : '';
+    const base = hist.find((h) => h.date >= from && h.date < todayYmd && links.every((id) => onDay(id, h) != null));
+    let perMonth = +g.monthly > 0 ? +g.monthly : null;
+    if (perMonth == null && base) {
+      const days = (Date.parse(`${todayYmd}T12:00:00Z`) - Date.parse(`${base.date}T12:00:00Z`)) / 86400000;
+      if (days >= 30) perMonth = (current - links.reduce((t, id) => t + (onDay(id, base) || 0), 0)) / (days / 30.44);
+    }
+    const left = Math.max(0, target - current);
+    const months = left === 0 ? 0 : perMonth > 0 ? left / perMonth : null;
+    const dl = daysTo(g.targetDate);
+    let status = 'none';
+    if (target && current >= target) status = 'done';
+    else if (g.targetDate && months != null) status = months * 30.44 <= dl ? 'on' : 'behind';
+    else if (g.targetDate && perMonth != null && perMonth <= 0) status = 'behind';
+    else if (months != null) status = 'on';
+    out.push({ id: g.id, name: g.name || 'Goal', icon: String(g.icon || '').slice(0, 8), target, current, pct: target ? Math.min(100, Math.round((current / target) * 100)) : 0, left: round(left), perMonth: perMonth != null ? round(perMonth) : null, months: months != null ? Math.round(months * 10) / 10 : null, status, targetDate: g.targetDate || null, daysLeft: dl });
+  }
+  return out.sort((a, b) => (a.status === 'done') - (b.status === 'done') || String(a.targetDate || '9').localeCompare(String(b.targetDate || '9')));
 }
 
 /** What the investments are made of (last day's value per type) and the holding that did best

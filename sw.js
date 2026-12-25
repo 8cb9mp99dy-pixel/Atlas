@@ -2,10 +2,10 @@
 // the newest version when online), the kept copy when offline. Library files from jsDelivr are
 // pinned to a version, so they are served from the copy once kept. Supabase is never cached.
 // The address is shared with Trackr and Racine: Atlas only reads and clears its own atlas-* caches.
-const CACHE = 'atlas-2.4.0';
+const CACHE = 'atlas-2.5.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/icons.svg', 'assets/icons/icon-48.png', 'assets/icons/icon-192.png',
   'css/tokens.css', 'css/base.css', 'css/board.css', 'css/panels.css', 'css/look.css', 'js/main.js',
-  'assets/fonts/inter-latin-wght-normal.woff2', 'assets/fonts/newsreader-latin-opsz-normal.woff2'];
+  'assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

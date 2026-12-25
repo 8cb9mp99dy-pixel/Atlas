@@ -19,7 +19,7 @@ export const TAB_IDS = TABS.map((t) => t.id);
 /** Where each card lives at first. A card that isn't listed (a new one) goes to Life. */
 export const PIN_TAB = {
   river: 'today', today: 'today', reminders: 'today', week: 'today', weather: 'today', focus: 'today',
-  money: 'money', networth: 'money', wishes: 'money',
+  money: 'money', networth: 'money', wishes: 'money', cash: 'money', pockets: 'money', tgoals: 'money',
   goals: 'plans', tofinish: 'plans', trips: 'plans', map: 'plans', learning: 'plans', countdowns: 'plans',
   people: 'life', notes: 'life', journal: 'life', habits: 'life', training: 'life', review: 'life', news: 'life', quote: 'life', wellness: 'life',
 };

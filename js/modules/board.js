@@ -30,6 +30,9 @@ export const DEFAULT_LAYOUT = {
   journal: { x: 12, y: 89, w: 12, h: 18 },
   quote: { x: 0, y: 107, w: 12, h: 9 },
   review: { x: 12, y: 107, w: 12, h: 11 },
+  cash: { x: 0, y: 120, w: 8, h: 14 },
+  pockets: { x: 8, y: 120, w: 8, h: 14 },
+  tgoals: { x: 16, y: 120, w: 8, h: 14 },
 };
 
 /** Gives every visible pin a place: saved, else default, else the first free spot below. */

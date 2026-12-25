@@ -66,8 +66,8 @@
   --gain: #22764A; --loss: #B23B2A; --warn: #8A5A00; --focus: #2F5FA8;
   --a-today: #4E6F60; --a-money: #8C6A14; --a-plans: #2F5FA8; --a-life: #A0522D;
   --area: var(--a-today);
-  --font: 'Inter Atlas', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --serif: 'Newsreader Atlas', Georgia, 'Times New Roman', serif;
+  --font: 'Jakarta Atlas', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: var(--font); /* FONT-5: one font; titles get their weight instead */
   --radius: 0.875rem; --radius-s: 0.625rem;
   --shadow-pin: none;
   --shadow-lift: 0 1px 0.125rem rgba(20, 40, 35, .06), 0 0.75rem 2rem -0.75rem rgba(20, 40, 35, .18);
